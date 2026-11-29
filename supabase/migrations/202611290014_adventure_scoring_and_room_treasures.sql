@@ -95,7 +95,6 @@ returns trigger language plpgsql security definer set search_path=public
 as $$
 begin
   if new.is_correct
-     and (tg_op='INSERT' or old.is_correct is distinct from true)
      and not exists(
        select 1 from public.adventure_enemies e
        where e.game_id=new.game_id and e.challenge_id=new.challenge_id
