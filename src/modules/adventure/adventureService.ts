@@ -59,7 +59,7 @@ export async function loadAdventureEnemies(gameId:string) {
   return (data??[]) as AdventureEnemy[]
 }
 export async function loadAdventurePlayers(gameId:string) {
-  const {data,error}=await db().from('adventure_players').select('id,nickname,room_index,errors,eliminated,finished_at,last_seen_at').eq('game_id',gameId).order('joined_at')
+  const {data,error}=await db().from('adventure_players').select('id,nickname,room_index,errors,eliminated,finished_at,finish_rank,score,last_seen_at').eq('game_id',gameId).order('joined_at')
   if(error) throw error
   return (data??[]) as AdventurePlayer[]
 }
