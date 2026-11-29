@@ -45,7 +45,7 @@ export async function createAdventureTreasure(gameId:string,roomIndex:number,ite
   return data as {id:string;room_index:number;label:string;claim_limit:number}
 }
 export async function loadAdventureTreasures(gameId:string) {
-  const {data,error}=await db().from('adventure_treasures').select('id,room_index,item_key,label,description,available,claim_limit,claims_count').eq('game_id',gameId).order('room_index').order('created_at')
+  const {data,error}=await db().from('adventure_treasures').select('id,room_index,item_key,label,description,available,claim_limit,claims_count').eq('game_id',gameId).order('room_index').order('id')
   if(error) throw error
   return (data??[]) as AdventureTreasure[]
 }
