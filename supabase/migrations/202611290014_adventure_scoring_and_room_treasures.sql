@@ -42,7 +42,7 @@ create table if not exists public.adventure_treasure_claims (
 );
 revoke all on public.adventure_treasure_claims from public, anon, authenticated;
 
-create index if not exists adventure_treasures_game_room_idx
+create unique index if not exists adventure_players_game_finish_rank_idx\n  on public.adventure_players(game_id,finish_rank) where finish_rank is not null;\n\ncreate index if not exists adventure_treasures_game_room_idx
   on public.adventure_treasures(game_id, room_index, available);
 
 -- Idempotent score ledger. All score changes go through this function so a repeated
