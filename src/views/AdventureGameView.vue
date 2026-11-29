@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, BookOpen, CheckCircle2, Clock3, Gem, Heart, LogOut, RefreshCw, ShieldAlert, Skull, Sparkles, Swords, Users } from 'lucide-vue-next'
 import { getAdventureSupabase, isSupabaseConfigured, requireSupabase } from '../services/supabase'
@@ -16,6 +16,10 @@ const activeEnemies=computed(()=>enemies.value.filter(e=>e.room_index===roomInde
 const roomConfigSummary=computed(()=>game.value?.room_config?.map((r,i)=>`S${i+1}: ${r.enemies} enemigo(s)${r.difficulty_offset? ', +1 nivel':''}${r.trap?', trampa':''}`).join(' · ')??'')
 const roomPlayers=computed(()=>players.value.filter(p=>p.room_index===(role.value==='teacher'?selectedRoom.value:roomIndex.value)))
 const busy=ref(false),message=ref(''),announcement=ref('')
+const toast=ref('')
+let toastTimer:ReturnType<typeof setTimeout>|undefined
+function notify(text:string){toast.value=text;if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.value=''},4200)}
+watch(()=>game.value?.status,(status,previous)=>{if(!previous||!status||status===previous)return;if(status==='active')notify('¡Las Catacumbas se han abierto! La aventura ha comenzado.');if(status==='finished')notify('La aventura ha terminado. ¡Gracias por participar!')})
 const teacherGift=ref('health_potion'),giftTarget=ref(''),eventText=ref(''),selectedRoom=ref(0),selectedEnemyType=ref('specter')
 let channel:any=null,heartbeat:ReturnType<typeof setInterval>|undefined,refreshTimer:ReturnType<typeof setInterval>|undefined
 const roomNames=['La puerta de las notas','El corredor de Sol mayor','La cámara de Do mayor','La sala de Mi mayor','El puente de los acordes','El tesoro de las catacumbas']
@@ -35,16 +39,17 @@ async function answer(option:string){if(!game.value||busy.value)return;busy.valu
 async function attack(enemyId:string,option:string){if(!game.value||busy.value)return;busy.value=true;message.value='';try{const result=await attackAdventureEnemy(game.value.id,enemyId,option);await applyAnswerResult(result)}catch(e){message.value=e instanceof Error?e.message:'No se pudo enviar el ataque.'}finally{busy.value=false}}
 async function useItem(item:AdventureInventoryItem){if(!game.value||busy.value)return;busy.value=true;message.value='';try{const result=await useAdventureItem(game.value.id,item.id);message.value=result.message;await refresh()}catch(e){message.value=e instanceof Error?e.message:'No se pudo utilizar el objeto.'}finally{busy.value=false}}
 async function claimTreasure(){if(!game.value)return;busy.value=true;try{const r=await claimAdventureTreasure(game.value.id);message.value=r.message;await refresh()}catch(e){message.value=e instanceof Error?e.message:'No se pudo reclamar el tesoro.'}finally{busy.value=false}}
-async function action(name:string,payload:Record<string,unknown>={}){if(!game.value)return;busy.value=true;try{if(name==='end_game'&&sessionId.value){const {error}=await requireSupabase().rpc('finish_class_session',{p_session_id:sessionId.value});if(error)throw error}else await teacherAction(game.value.id,name,payload);await refresh();message.value=name==='end_game'?'La aventura ha finalizado.':'Acción del maestro del juego ejecutada.'}catch(e){message.value=e instanceof Error?e.message:'No se pudo ejecutar la acción.'}finally{busy.value=false}}
+async function action(name:string,payload:Record<string,unknown>={}){if(!game.value)return;busy.value=true;try{if(name==='end_game'&&sessionId.value){const {error}=await requireSupabase().rpc('finish_class_session',{p_session_id:sessionId.value});if(error)throw error}else await teacherAction(game.value.id,name,payload);await refresh();message.value=name==='end_game'?'La aventura ha finalizado.':'Acción del maestro del juego ejecutada.';if(name!=='end_game')notify(name==='announce'?'Anuncio enviado a todos los jugadores.':'Acción del maestro ejecutada correctamente.')}catch(e){message.value=e instanceof Error?e.message:'No se pudo ejecutar la acción.'}finally{busy.value=false}}
 async function summonEnemy(){await action('summon_enemy',{room_index:selectedRoom.value,enemy_type:selectedEnemyType.value})}
 async function announce(){if(!eventText.value.trim())return;await action('announce',{message:eventText.value.trim()});eventText.value=''}
 async function giveGift(){if(!giftTarget.value)return;await action('gift',{player_id:giftTarget.value,item_key:teacherGift.value,label:'Poción de vida',description:'Recupera una vida perdida al utilizarla.'});giftTarget.value=''}
 async function logout(){if(channel)removeAdventureSubscription(channel);channel=null;if(heartbeat)clearInterval(heartbeat);if(refreshTimer)clearInterval(refreshTimer);game.value=null;playerId.value='';challenge.value=null;players.value=[];events.value=[];inventory.value=[];enemies.value=[];message.value='Has salido de la vista de partida.'}
 onMounted(async()=>{if(!isSupabaseConfigured){message.value='Conecta Supabase para habilitar las partidas compartidas.';return}try{const gameId=String(route.query.gameId??'');sessionId.value=String(route.query.sessionId??'');if(route.query.role==='teacher'&&gameId){setAdventureSupabase(null);const {data,error}=await requireSupabase().from('adventure_games').select('id,code,title,status,difficulty,created_at,room_config').eq('id',gameId).single();if(error)throw error;game.value=data as AdventureGame;role.value='teacher';await refresh();listen();return}const incomingCode=String(route.query.code??'');const incomingNickname=String(route.query.nickname??'');if(incomingCode&&incomingNickname){code.value=incomingCode;nickname.value=incomingNickname;await joinGame();return}message.value='Esta actividad se abre desde el código habitual de una sesión de Guitar Tutor.'}catch(e){message.value=e instanceof Error?e.message:'No se pudo abrir la actividad.'}})
-onUnmounted(()=>{if(channel)removeAdventureSubscription(channel);if(heartbeat)clearInterval(heartbeat);if(refreshTimer)clearInterval(refreshTimer);setAdventureSupabase(null)})
+onUnmounted(()=>{if(channel)removeAdventureSubscription(channel);if(heartbeat)clearInterval(heartbeat);if(refreshTimer)clearInterval(refreshTimer);if(toastTimer)clearTimeout(toastTimer);setAdventureSupabase(null)})
 </script>
 <template>
 <div class="page">
+ <div v-if="toast" class="fixed left-1/2 top-4 z-[100] w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border border-[#b8d8c2] bg-[#edf8f0] px-5 py-3 text-center text-sm font-bold text-[#245b40] shadow-xl" role="status" aria-live="polite">{{toast}}</div>
  <div class="mb-6 flex items-center gap-3"><RouterLink :to="role==='teacher'?{path:'/docente/sesiones',query:{sessionId:sessionId||String(route.query.sessionId??'')}}:'/'" class="secondary" :title="role==='teacher'?'Volver al panel docente':'Volver al inicio'"><ArrowLeft :size="17"/></RouterLink><div><p class="eyebrow">Modo aventura · multijugador</p><h1 class="text-2xl font-black sm:text-3xl">Catacumbas de la Guitarra</h1></div></div>
  <section v-if="!isSupabaseConfigured" class="panel p-6"><h2 class="text-xl font-black">Aventura en preparación</h2><p class="mt-2 text-sm text-[#718078]">La partida compartida necesita Supabase y la migración de aventura.</p></section>
  <section v-else-if="!game" class="panel mx-auto max-w-xl p-6 text-center"><p class="text-sm text-[#718078]">{{message||'Preparando la actividad…'}}</p></section>
@@ -76,14 +81,15 @@ onUnmounted(()=>{if(channel)removeAdventureSubscription(channel);if(heartbeat)cl
       <div class="mt-4 border-t border-[#d7e5d9] pt-4">
        <p class="text-xs font-extrabold uppercase tracking-wide text-[#527563]">Comunicación</p><div class="mt-2 flex gap-2"><input v-model="eventText" class="min-w-0 flex-1 rounded-xl border border-[#dce6dd] px-3 py-2 text-sm" placeholder="Anuncio para el grupo"/><button class="secondary" :disabled="!eventText.trim()||busy" @click="announce">Anunciar</button></div>
       </div>
-      <button class="mt-4 rounded-xl bg-[#8e3e36] px-4 py-2 text-sm font-bold text-white" :disabled="busy" @click="action('end_game')">Finalizar partida</button>
+      <button v-if="game.status==='active'" class="mt-4 rounded-xl bg-[#8e3e36] px-4 py-2 text-sm font-bold text-white disabled:cursor-wait disabled:opacity-60" :disabled="busy" @click="action('end_game')">{{busy?'Finalizando…':'Finalizar aventura'}}</button><button v-else-if="game.status==='finished'" class="mt-4 cursor-not-allowed rounded-xl bg-[#e8eeea] px-4 py-2 text-sm font-bold text-[#64766b]" disabled>Aventura finalizada</button>
      </div>
      <div v-else-if="game.status==='lobby'" class="py-8 text-center"><Clock3 class="mx-auto text-[#7c9185]" :size="34"/><h3 class="mt-3 font-bold">Esperando al maestro del juego</h3><p class="mt-1 text-sm text-[#718078]">Cuando comience la partida aparecerá tu primer desafío.</p></div>
+     <div v-else-if="game.status==='finished'" class="py-10 text-center"><CheckCircle2 class="mx-auto text-[#398568]" :size="44"/><h3 class="mt-3 text-2xl font-black">¡La aventura ha terminado!</h3><p class="mt-2 text-sm text-[#718078]">El maestro ha cerrado las Catacumbas. Gracias por participar en esta expedición.</p></div>
      <div v-else-if="eliminated" class="py-8 text-center"><Skull class="mx-auto text-[#9b4f3c]" :size="40"/><h3 class="mt-3 text-xl font-black">Has quedado fuera de la expedición</h3><p class="mt-2 text-sm text-[#718078]">Puedes seguir observando el recorrido de tus compañeros. El docente puede concederte una nueva oportunidad.</p></div>
      <div v-else-if="completed||roomIndex>=5" class="py-8 text-center"><Gem class="mx-auto text-[#b58a3a]" :size="42"/><h3 class="mt-3 text-2xl font-black">¡Has llegado a la cámara del tesoro!</h3><p class="mt-2 text-sm text-[#718078]">El tesoro es compartido: el primer aventurero que lo reclame lo obtiene.</p><button class="primary mt-4" :disabled="busy" @click="claimTreasure">Reclamar tesoro</button></div>
      <div v-else-if="challenge" class="mt-5">
       <p class="text-sm text-[#718078]">{{challenge.room_description}}</p>
-      <div v-if="challenge.challenge_type==='trap'" class="mt-3 flex items-start gap-2 rounded-xl border border-[#e7b8a8] bg-[#fff1eb] p-3 text-sm font-semibold text-[#934b39]"><ShieldAlert :size="18" class="mt-0.5 shrink-0"/> ¡Cuidado! Esta sala tiene una trampa. Una respuesta incorrecta puede hacerte perder una vida.</div>
+      <div v-if="challenge.challenge_type==='trap'&&game.room_config?.[roomIndex]?.show_trap_warning!==false" class="mt-3 flex items-start gap-2 rounded-xl border border-[#e7b8a8] bg-[#fff1eb] p-3 text-sm font-semibold text-[#934b39]"><ShieldAlert :size="18" class="mt-0.5 shrink-0"/> ¡Cuidado! Esta sala tiene una trampa. Una respuesta incorrecta puede hacerte perder una vida.</div>
       <div v-if="activeEnemies.length" class="mt-4 space-y-4">
        <p class="text-sm font-bold text-[#8c4936]">¡Combate! Elige a qué enemigo atacar. Cada respuesta se envía automáticamente.</p>
        <article v-for="enemy in activeEnemies" :key="enemy.id" class="rounded-2xl border border-[#d7b6a2] bg-[#fff7f1] p-4">
