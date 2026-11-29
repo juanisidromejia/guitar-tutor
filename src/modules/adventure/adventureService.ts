@@ -1,6 +1,6 @@
 import { requireSupabase } from '../../services/supabase'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AdventureAnswerResult, AdventureChallenge, AdventureDifficulty, AdventureGame, AdventureJoinResult, AdventurePlayer, AdventureEvent, AdventureInventoryItem, AdventureEnemy, AdventurePlayerState } from './types'
+import type { AdventureAnswerResult, AdventureChallenge, AdventureDifficulty, AdventureGame, AdventureJoinResult, AdventurePlayer, AdventureEvent, AdventureInventoryItem, AdventureEnemy, AdventurePlayerState, AdventureTreasure } from './types'
 
 let adventureClient: SupabaseClient | null = null
 export function setAdventureSupabase(client: SupabaseClient | null) { adventureClient = client }
@@ -39,7 +39,7 @@ export async function claimAdventureTreasure(gameId:string) {
   if(error) throw error
   return data as {claimed:boolean;message:string;item_label?:string}
 }
-export async function sendAdventureHeartbeat(gameId:string) {
+export async function createAdventureTreasure(gameId:string,roomIndex:number,itemKey:string,label:string,description:string,claimLimit:number) {\n  const {data,error}=await db().rpc('create_adventure_treasure',{p_game_id:gameId,p_room_index:roomIndex,p_item_key:itemKey,p_label:label,p_description:description,p_claim_limit:claimLimit})\n  if(error) throw error\n  return data as {id:string;room_index:number;label:string;claim_limit:number}\n}\nexport async function loadAdventureTreasures(gameId:string) {\n  const {data,error}=await db().from('adventure_treasures').select('id,room_index,item_key,label,description,available,claim_limit,claims_count').eq('game_id',gameId).order('room_index').order('created_at')\n  if(error) throw error\n  return (data??[]) as AdventureTreasure[]\n}\nexport async function sendAdventureHeartbeat(gameId:string) {
   const {error}=await db().rpc('adventure_heartbeat',{p_game_id:gameId})
   if(error) throw error
 }
@@ -83,4 +83,4 @@ export function subscribeAdventure(gameId:string,onChange:()=>void) {
     .subscribe()
 }
 export function removeAdventureSubscription(channel:ReturnType<typeof subscribeAdventure>) { void db().removeChannel(channel) }
-export type { AdventureChallenge, AdventureDifficulty, AdventureGame, AdventureJoinResult, AdventurePlayer, AdventureEvent, AdventureInventoryItem, AdventureEnemy, AdventurePlayerState }
+export type { AdventureChallenge, AdventureDifficulty, AdventureGame, AdventureJoinResult, AdventurePlayer, AdventureEvent, AdventureInventoryItem, AdventureEnemy, AdventurePlayerState, AdventureTreasure }
