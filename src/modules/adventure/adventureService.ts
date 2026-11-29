@@ -34,12 +34,22 @@ export async function useAdventureItem(gameId:string,itemId:string) {
   if(error) throw error
   return data as {success:boolean;errors:number;lives:number;message:string}
 }
-export async function claimAdventureTreasure(gameId:string) {
-  const {data,error}=await db().rpc('claim_adventure_treasure',{p_game_id:gameId})
+export async function claimAdventureTreasure(gameId:string,treasureId:string) {
+  const {data,error}=await db().rpc('claim_adventure_treasure',{p_game_id:gameId,p_treasure_id:treasureId})
   if(error) throw error
   return data as {claimed:boolean;message:string;item_label?:string}
 }
-export async function createAdventureTreasure(gameId:string,roomIndex:number,itemKey:string,label:string,description:string,claimLimit:number) {\n  const {data,error}=await db().rpc('create_adventure_treasure',{p_game_id:gameId,p_room_index:roomIndex,p_item_key:itemKey,p_label:label,p_description:description,p_claim_limit:claimLimit})\n  if(error) throw error\n  return data as {id:string;room_index:number;label:string;claim_limit:number}\n}\nexport async function loadAdventureTreasures(gameId:string) {\n  const {data,error}=await db().from('adventure_treasures').select('id,room_index,item_key,label,description,available,claim_limit,claims_count').eq('game_id',gameId).order('room_index').order('created_at')\n  if(error) throw error\n  return (data??[]) as AdventureTreasure[]\n}\nexport async function sendAdventureHeartbeat(gameId:string) {
+export async function createAdventureTreasure(gameId:string,roomIndex:number,itemKey:string,label:string,description:string,claimLimit:number) {
+  const {data,error}=await db().rpc('create_adventure_treasure',{p_game_id:gameId,p_room_index:roomIndex,p_item_key:itemKey,p_label:label,p_description:description,p_claim_limit:claimLimit})
+  if(error) throw error
+  return data as {id:string;room_index:number;label:string;claim_limit:number}
+}
+export async function loadAdventureTreasures(gameId:string) {
+  const {data,error}=await db().from('adventure_treasures').select('id,room_index,item_key,label,description,available,claim_limit,claims_count').eq('game_id',gameId).order('room_index').order('created_at')
+  if(error) throw error
+  return (data??[]) as AdventureTreasure[]
+}
+export async function sendAdventureHeartbeat(gameId:string) {
   const {error}=await db().rpc('adventure_heartbeat',{p_game_id:gameId})
   if(error) throw error
 }
