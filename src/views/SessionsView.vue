@@ -13,7 +13,7 @@ const email=ref(AUTHORIZED_TEACHER_EMAIL),loggedIn=ref(false),busy=ref(false),me
 const sessions=ref<SessionRow[]>([]),selectedSession=ref<SessionRow|null>(null),participants=ref<Participant[]>([]),participantCounts=ref<Record<string,number>>({})
 const title=ref('Prueba de guitarra'),activityType=ref<'assessment'|'adventure'>('assessment'),mode=ref<'self_paced'|'live'>('self_paced'),questionCount=ref(12),difficulty=ref<Difficulty>('beginner')
 watch(activityType,(next,previous)=>{if(title.value===(previous==='adventure'?'Catacumbas de la Guitarra':'Prueba de guitarra'))title.value=next==='adventure'?'Catacumbas de la Guitarra':'Prueba de guitarra'})
-const roomConfigs=ref(Array.from({length:5},()=>({enemies:0,difficulty_offset:0,trap:false})))
+const roomConfigs=ref(Array.from({length:5},()=>({enemies:0,difficulty_offset:0,trap:false,show_trap_warning:true})))
 const roomNames=['La puerta de las notas','El corredor de Sol mayor','La cámara de Do mayor','La sala de Mi mayor','El puente de los acordes']
 const sessionKind=ref<'all'|'assessment'|'adventure'>('all'),sessionStatus=ref<'all'|'lobby'|'active'|'finished'>('all')
 const visibleSessions=computed(()=>sessions.value.filter(s=>(sessionKind.value==='all'||(s.activity_type??'assessment')===sessionKind.value)&&(sessionStatus.value==='all'||s.status===sessionStatus.value)))
@@ -77,6 +77,8 @@ onUnmounted(()=>{if(channel)requireSupabase().removeChannel(channel);if(nextFeed
         </label>
        </div>
        <label class="mt-3 flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#8b4939]"><input v-model="room.trap" type="checkbox" class="accent-[#a34e35]"/> Activar sala trampa (un error puede quitar una vida)</label>
+       <label v-if="room.trap" class="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#526b5c]"><input v-model="room.show_trap_warning" type="checkbox" class="accent-[#398568]"/> Mostrar aviso de trampa al estudiante</label>
+       <p v-if="room.trap&&!room.show_trap_warning" class="mt-1 text-[11px] text-[#8b4939]">La trampa seguirá activa y podrá quitar una vida; solo se ocultará el aviso previo.</p>
        <p v-if="room.difficulty_offset===1" class="mt-1 text-[11px] text-[#718078]">Los enemigos subirán un nivel, sin superar Avanzado.</p>
       </div>
      </div>
