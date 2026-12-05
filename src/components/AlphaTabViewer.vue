@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as alphaTab from '@coderline/alphatab'
 import { Pause, Play, RotateCcw, Volume2, Music2 } from 'lucide-vue-next'
+import VirtualFretboard, { type FretboardNote } from './VirtualFretboard.vue'
 
 const props = defineProps<{ file: File }>()
 const host = ref<HTMLDivElement | null>(null)
@@ -14,8 +15,144 @@ const scoreTitle = ref('')
 const metronomeEnabled = ref(false)
 const countInEnabled = ref(false)
 const metronomeVolume = ref(0.55)
+const scoreTracks = ref<{ index: number; name: string }[]>([])
+const selectedTrackIndex = ref(0)
+const activeFretboardNotes = ref<FretboardNote[]>([])
+const hasFretboardNotes = computed(() => scoreTracks.value.length > 0)
 let api: any = null
 let disposed = false
+let positionsByTrackAndPitch = new Map<string, FretboardNote[]>()
+let positionQueueIndexes = new Map<string, number>()
+let activeMidiNotes = new Map<string, FretboardNote>()
+
+const STANDARD_TUNING = [
+  { string: 6, midi: 40 },
+  { string: 5, midi: 45 },
+  { string: 4, midi: 50 },
+  { string: 3, midi: 55 },
+  { string: 2, midi: 59 },
+  { string: 1, midi: 64 },
+]
+
+function calculateFallbackPosition(noteKey: number): FretboardNote | null {
+  const candidates: FretboardNote[] = []
+  for (const tuning of STANDARD_TUNING) {
+    const fret = noteKey - tuning.midi
+    if (fret >= 0 && fret <= 20) {
+      candidates.push({
+        string: tuning.string,
+        fret,
+        noteKey,
+        source: 'calculated',
+      })
+    }
+  }
+  candidates.sort((a, b) => a.fret - b.fret || b.string - a.string)
+  return candidates[0] || null
+}
+
+function addNotePosition(trackIndex: number, noteKey: number, position: FretboardNote) {
+  const key = `${trackIndex}:${noteKey}`
+  const positions = positionsByTrackAndPitch.get(key) || []
+  positions.push(position)
+  positionsByTrackAndPitch.set(key, positions)
+}
+
+function indexScoreNotes(score: any) {
+  positionsByTrackAndPitch = new Map()
+  positionQueueIndexes = new Map()
+  activeMidiNotes.clear()
+  activeFretboardNotes.value = []
+
+  const tracks = Array.from(score?.tracks || []) as any[]
+  scoreTracks.value = tracks.map((track, index) => ({
+    index,
+    name: track.name || `Pista ${index + 1}`,
+  }))
+  selectedTrackIndex.value = 0
+
+  tracks.forEach((track, trackIndex) => {
+    for (const staff of Array.from(track.staves || []) as any[]) {
+      for (const bar of Array.from(staff.bars || []) as any[]) {
+        for (const voice of Array.from(bar.voices || []) as any[]) {
+          for (const beat of Array.from(voice.beats || []) as any[]) {
+            for (const note of Array.from(beat.notes || []) as any[]) {
+              const noteKey = Number(note.realValue ?? note.realValueWithoutHarmonic)
+              if (!Number.isFinite(noteKey)) continue
+
+              const string = Number(note.string)
+              const fret = Number(note.fret)
+              const hasAuthoredPosition =
+                Number.isInteger(string) && string >= 1 && string <= 6 &&
+                Number.isInteger(fret) && fret >= 0
+
+              // AlphaTab maps MusicXML <technical><string>/<fret> into these
+              // note fields. Keep that authored position whenever it exists.
+              const position = hasAuthoredPosition
+                ? { string, fret, noteKey, source: 'musicxml' as const }
+                : calculateFallbackPosition(noteKey)
+
+              if (position) addNotePosition(trackIndex, noteKey, position)
+            }
+          }
+        }
+      }
+    }
+  })
+}
+
+function resolveScoreTrackIndex(midiTrack: number, noteKey: number): number {
+  const directKey = `${midiTrack}:${noteKey}`
+  if (positionsByTrackAndPitch.has(directKey)) return midiTrack
+
+  // Some generated MIDI files reserve track 0 for conductor/meta events.
+  const shiftedTrack = midiTrack - 1
+  if (shiftedTrack >= 0 && positionsByTrackAndPitch.has(`${shiftedTrack}:${noteKey}`)) {
+    return shiftedTrack
+  }
+  return -1
+}
+
+function refreshActiveNotes() {
+  activeFretboardNotes.value = Array.from(activeMidiNotes.values())
+}
+
+function handleMidiEventsPlayed(args: any) {
+  if (!api || disposed) return
+  const midiTypes = alphaTab.midi.MidiEventType
+
+  for (const event of args?.events || []) {
+    if (event.isMetronome || event.isRest) continue
+    const noteKey = Number(event.noteKey)
+    if (!Number.isFinite(noteKey)) continue
+
+    const trackIndex = resolveScoreTrackIndex(Number(event.track), noteKey)
+    if (trackIndex !== selectedTrackIndex.value) continue
+
+    const eventId = `${event.track}:${event.channel}:${noteKey}`
+    if (event.type === midiTypes.NoteOn && Number(event.noteVelocity) > 0) {
+      const queueKey = `${trackIndex}:${noteKey}`
+      const positions = positionsByTrackAndPitch.get(queueKey) || []
+      if (!positions.length) continue
+      const nextIndex = positionQueueIndexes.get(queueKey) || 0
+      const position = positions[nextIndex % positions.length]
+      positionQueueIndexes.set(queueKey, nextIndex + 1)
+      activeMidiNotes.set(eventId, position)
+    } else if (
+      event.type === midiTypes.NoteOff ||
+      (event.type === midiTypes.NoteOn && Number(event.noteVelocity) === 0)
+    ) {
+      activeMidiNotes.delete(eventId)
+    }
+  }
+  refreshActiveNotes()
+}
+
+function clearFretboard() {
+  activeMidiNotes.clear()
+  activeFretboardNotes.value = []
+  positionQueueIndexes = new Map()
+}
 
 function applyMetronome() {
   if (!api) return
@@ -47,6 +184,8 @@ async function loadScore() {
   error.value = ''
   loadProgress.value = 0
   scoreTitle.value = ''
+  scoreTracks.value = []
+  clearFretboard()
 
   try {
     if (api) {
@@ -76,12 +215,21 @@ async function loadScore() {
     api.scoreLoaded.on((score: any) => {
       if (!disposed) {
         scoreTitle.value = score.title || props.file.name
+        indexScoreNotes(score)
         loadingScore.value = false
       }
     })
     api.playerFinished.on(() => {
-      if (!disposed) isPlaying.value = false
+      if (!disposed) {
+        isPlaying.value = false
+        clearFretboard()
+      }
     })
+    api.midiEventsPlayedFilter = [
+      alphaTab.midi.MidiEventType.NoteOn,
+      alphaTab.midi.MidiEventType.NoteOff,
+    ]
+    api.midiEventsPlayed.on(handleMidiEventsPlayed)
     api.soundFontLoad?.on((event: any) => {
       if (!disposed && event.total > 0) {
         loadProgress.value = Math.round((event.loaded / event.total) * 100)
@@ -123,8 +271,10 @@ function stopPlayback() {
   if (!api) return
   api.stop()
   isPlaying.value = false
+  clearFretboard()
 }
 
+watch(selectedTrackIndex, clearFretboard)
 onMounted(loadScore)
 watch(() => props.file, loadScore)
 onBeforeUnmount(() => {
@@ -200,6 +350,16 @@ onBeforeUnmount(() => {
         La cuenta previa utiliza el sonido del metrónomo antes de iniciar la partitura.
       </p>
     </section>
+
+    <section v-if="scoreTracks.length > 1" class="flex flex-wrap items-center gap-3 rounded-xl border border-[#e5ece5] bg-white p-3">
+      <label for="melody-track" class="text-sm font-semibold text-[#52685c]">Pista de melodía</label>
+      <select id="melody-track" v-model.number="selectedTrackIndex" class="min-w-0 flex-1 rounded-lg border border-[#dce6dd] bg-[#f8faf8] px-3 py-2 text-sm text-[#40564a]">
+        <option v-for="track in scoreTracks" :key="track.index" :value="track.index">{{ track.name }}</option>
+      </select>
+      <p class="w-full text-xs text-[#849087]">El mástil sigue únicamente la pista seleccionada, no las demás pistas ni el metrónomo.</p>
+    </section>
+
+    <VirtualFretboard v-if="hasFretboardNotes" :notes="activeFretboardNotes" />
 
     <div v-if="loadingScore" class="rounded-xl bg-[#f2f6f2] px-4 py-3 text-sm text-[#63776b]">
       <div class="flex items-center gap-2">
