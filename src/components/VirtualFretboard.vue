@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
 interface FretboardNote {
   string: number
   fret: number
@@ -7,63 +9,76 @@ interface FretboardNote {
   source: 'musicxml' | 'calculated'
 }
 
-defineProps<{
-  notes: FretboardNote[]
-  maxFret?: number
-}>()
-
+const props = defineProps<{ notes: FretboardNote[] }>()
 const strings = [
-  { number: 6, name: 'Mi', octave: 'grave' },
-  { number: 5, name: 'La', octave: '' },
-  { number: 4, name: 'Re', octave: '' },
-  { number: 3, name: 'Sol', octave: '' },
-  { number: 2, name: 'Si', octave: '' },
-  { number: 1, name: 'Mi', octave: 'agudo' },
+  { number: 6, name: 'Mi grave' },
+  { number: 5, name: 'La' },
+  { number: 4, name: 'Re' },
+  { number: 3, name: 'Sol' },
+  { number: 2, name: 'Si' },
+  { number: 1, name: 'Mi agudo' },
 ]
-const left = 76
-const right = 704
-const top = 34
-const bottom = 234
 const fretCount = 12
-const fretX = (fret: number) => left + (right - left) * (1 - Math.pow(2, -fret / 12)) / (1 - Math.pow(2, -fretCount / 12))
-const noteX = (fret: number) => fret === 0 ? left - 15 : (fretX(fret - 1) + fretX(fret)) / 2
-const stringY = (string: number) => top + ((6 - string) / 5) * (bottom - top)
-const activeOpen = (string: number, notes: FretboardNote[]) => notes.some(note => note.string === string && note.fret === 0)
-const activeFretted = (string: number, fret: number, notes: FretboardNote[]) => notes.filter(note => note.string === string && note.fret === fret)
+const startFret = ref(1)
+const endFret = computed(() => startFret.value + fretCount - 1)
+
+// Scroll the fretboard window only when an active note leaves the visible range.
+// A little hysteresis keeps the neck from jumping back and forth between notes.
+watch(() => props.notes.map(note => note.fret), frets => {
+  const fretted = frets.filter(fret => fret > 0)
+  if (!fretted.length) return
+  const lowest = Math.min(...fretted)
+  const highest = Math.max(...fretted)
+  if (highest > endFret.value) {
+    startFret.value = Math.max(1, highest - fretCount + 1)
+  } else if (lowest < startFret.value) {
+    startFret.value = Math.max(1, lowest)
+  }
+})
+
+const fretX = (fret: number) => {
+  const localFret = fret - startFret.value
+  return 76 + (628 * localFret / fretCount)
+}
+const noteX = (fret: number) => fret === 0 ? 66 : (fretX(fret - 1) + fretX(fret)) / 2
+const stringY = (string: number) => 34 + ((6 - string) / 5) * 200
+const activeOpen = (string: number) => props.notes.some(note => note.string === string && note.fret === 0)
+const activeFretted = (string: number, fret: number) => props.notes.filter(note => note.string === string && note.fret === fret)
+const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index) => startFret.value + index))
 </script>
 
 <template>
-  <section class="rounded-2xl border border-[#e5ece5] bg-[#fbfcfa] p-3 sm:p-4">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+  <section class="rounded-2xl border border-[#dce8df] bg-[#fbfcfa] p-2 sm:p-3 shadow-[0_3px_14px_rgba(28,58,40,0.12)]">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
       <div>
         <p class="text-sm font-bold text-[#40564a]">Mástil virtual</p>
-        <p class="text-xs text-[#849087]">Posición de las notas que están sonando</p>
+        <p class="text-[11px] text-[#849087]">Trastes {{ startFret }}–{{ endFret }} · Mano izquierda</p>
       </div>
-      <span class="rounded-full bg-[#e8f2eb] px-2.5 py-1 text-[11px] font-semibold text-[#36785e]">Mano izquierda</span>
+      <span class="rounded-full bg-[#e8f2eb] px-2 py-1 text-[10px] font-semibold text-[#36785e]">Sigue la melodía</span>
     </div>
     <div class="overflow-x-auto">
-      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra con sexta cuerda arriba y primera cuerda abajo" class="block min-w-[560px] w-full">
+      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra, sexta cuerda arriba y primera abajo" class="block min-w-[520px] w-full">
         <rect x="62" y="18" width="650" height="232" rx="12" fill="#e9d8b8" />
         <rect x="62" y="18" width="14" height="232" rx="3" fill="#d7c29c" />
-        <g v-for="fret in fretCount" :key="'fret-' + fret">
+        <g v-for="fret in visibleFrets" :key="'fret-' + fret">
           <line :x1="fretX(fret)" y1="22" :x2="fretX(fret)" y2="246" stroke="#8e8068" stroke-width="2" />
-          <text :x="noteX(fret)" y="13" text-anchor="middle" font-size="10" fill="#78816f">{{ fret }}</text>
+          <text :x="(fretX(fret - 1) + fretX(fret)) / 2" y="13" text-anchor="middle" font-size="10" fill="#78816f">{{ fret }}</text>
         </g>
         <g v-for="string in strings" :key="string.number">
-          <rect v-if="activeOpen(string.number, notes)" x="78" :y="stringY(string.number) - 8" width="625" height="16" rx="8" fill="#4aa77b" opacity=".16" />
-          <line :x1="78" :y1="stringY(string.number)" x2="704" :y2="stringY(string.number)" :stroke="activeOpen(string.number, notes) ? '#16875b' : '#827d70'" :stroke-width="string.number === 6 || string.number === 1 ? 2.8 : 1.8" />
+          <rect v-if="activeOpen(string.number)" x="78" :y="stringY(string.number) - 8" width="625" height="16" rx="8" fill="#4aa77b" opacity=".18" />
+          <line x1="78" :y1="stringY(string.number)" x2="704" :y2="stringY(string.number)" :stroke="activeOpen(string.number) ? '#16875b' : '#827d70'" :stroke-width="string.number === 6 || string.number === 1 ? 2.8 : 1.8" />
           <text x="48" :y="stringY(string.number) + 4" text-anchor="middle" font-size="12" font-weight="700" fill="#40564a">{{ string.number }}</text>
-          <text v-if="activeOpen(string.number, notes)" x="86" :y="stringY(string.number) - 10" font-size="9" font-weight="700" fill="#16875b">al aire</text>
-          <g v-for="fret in fretCount" :key="string.number + '-' + fret">
-            <g v-for="(note, index) in activeFretted(string.number, fret, notes)" :key="string.number + '-' + fret + '-' + index">
+          <text v-if="activeOpen(string.number)" x="84" :y="stringY(string.number) - 9" font-size="9" font-weight="700" fill="#16875b">al aire</text>
+          <g v-for="fret in visibleFrets" :key="string.number + '-' + fret">
+            <g v-for="(note, index) in activeFretted(string.number, fret)" :key="string.number + '-' + fret + '-' + index">
               <circle :cx="noteX(fret)" :cy="stringY(string.number)" r="11" fill="#176b5b" stroke="#fff" stroke-width="2" />
               <text :x="noteX(fret)" :y="stringY(string.number) + 3.5" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">{{ note.fret }}</text>
             </g>
           </g>
         </g>
-        <text x="78" y="262" font-size="10" fill="#78816f">Cejuela</text>
+        <text x="78" y="262" font-size="10" fill="#78816f">{{ startFret === 1 ? 'Cejuela' : 'Vista desplazada' }}</text>
       </svg>
     </div>
-    <p class="mt-2 text-[11px] text-[#87938a]">Arriba: 6.ª cuerda (Mi grave) · Abajo: 1.ª cuerda (Mi agudo)</p>
+    <p class="mt-1 px-1 text-[10px] text-[#87938a]">6.ª cuerda (Mi grave) arriba · 1.ª cuerda (Mi agudo) abajo</p>
   </section>
 </template>
