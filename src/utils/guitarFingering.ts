@@ -145,7 +145,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     }))
 
     let bestScore = Number.POSITIVE_INFINITY
-    let best: Candidate[] | null = null
+    const bestResult: { candidates?: Candidate[] } = {}
     let visited = 0
     const chosen: Candidate[] = []
 
@@ -157,7 +157,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
         const total = score + Math.max(0, span - MAX_HAND_SPAN) * 80
         if (total < bestScore) {
           bestScore = total
-          best = [...chosen]
+          bestResult.candidates = [...chosen]
         }
         return
       }
@@ -176,6 +176,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
 
     search(0, 0, new Set(occupiedStrings.keys()))
 
+    const best = bestResult.candidates
     if (!best) {
       // Never invent an impossible fingering when no collision-free solution exists.
       warnings.push({
