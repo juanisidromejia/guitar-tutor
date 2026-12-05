@@ -77,7 +77,10 @@ function indexScoreNotes(score: any) {
         for (const voice of Array.from(bar.voices || []) as any[]) {
           for (const beat of Array.from(voice.beats || []) as any[]) {
             for (const note of Array.from(beat.notes || []) as any[]) {
-              const noteKey = Number(note.realValue ?? note.realValueWithoutHarmonic)
+              const calculatedValue = typeof note.calculateRealValue === 'function'
+                ? note.calculateRealValue(false, false)
+                : undefined
+              const noteKey = Number(note.realValue ?? note.realValueWithoutHarmonic ?? calculatedValue)
               if (!Number.isFinite(noteKey)) continue
 
               const string = Number(note.string)
@@ -102,14 +105,18 @@ function indexScoreNotes(score: any) {
 }
 
 function resolveScoreTrackIndex(midiTrack: number, noteKey: number): number {
+  const selectedKey = `${selectedTrackIndex.value}:${noteKey}`
+  // Prefer the selected score track, allowing for a generated MIDI conductor
+  // track at index 0 (which shifts musical tracks by one).
+  if (
+    (midiTrack === selectedTrackIndex.value || midiTrack - 1 === selectedTrackIndex.value) &&
+    positionsByTrackAndPitch.has(selectedKey)
+  ) return selectedTrackIndex.value
+
   const directKey = `${midiTrack}:${noteKey}`
   if (positionsByTrackAndPitch.has(directKey)) return midiTrack
-
-  // Some generated MIDI files reserve track 0 for conductor/meta events.
   const shiftedTrack = midiTrack - 1
-  if (shiftedTrack >= 0 && positionsByTrackAndPitch.has(`${shiftedTrack}:${noteKey}`)) {
-    return shiftedTrack
-  }
+  if (shiftedTrack >= 0 && positionsByTrackAndPitch.has(`${shiftedTrack}:${noteKey}`)) return shiftedTrack
   return -1
 }
 
