@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as alphaTab from '@coderline/alphatab'
 import { Pause, Play, RotateCcw, Volume2, Music2 } from 'lucide-vue-next'
 import VirtualFretboard from './VirtualFretboard.vue'
@@ -26,6 +26,7 @@ const metronomeVolume = ref(0.55)
 const scoreTracks = ref<{ index: number; name: string }[]>([])
 const selectedTrackIndex = ref(0)
 const activeFretboardNotes = ref<FretboardNote[]>([])
+const fretboardVisible = ref(true)
 const hasFretboardNotes = computed(() => scoreTracks.value.length > 0)
 let api: any = null
 let disposed = false
@@ -296,7 +297,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-4" :class="{ 'pb-64': fretboardVisible && hasFretboardNotes }">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <p class="truncate text-sm font-bold text-[#52685c]">{{ scoreTitle || file.name }}</p>
@@ -310,6 +311,9 @@ onBeforeUnmount(() => {
         </button>
         <button class="secondary" :disabled="!playerReady" aria-label="Detener" @click="stopPlayback">
           <RotateCcw :size="17" />
+        </button>
+        <button v-if="hasFretboardNotes" class="secondary" type="button" :aria-pressed="fretboardVisible" @click="fretboardVisible = !fretboardVisible">
+          {{ fretboardVisible ? 'Ocultar mástil' : 'Mostrar mástil' }}
         </button>
       </div>
     </div>
@@ -368,8 +372,6 @@ onBeforeUnmount(() => {
       <p class="w-full text-xs text-[#849087]">El mástil sigue únicamente la pista seleccionada, no las demás pistas ni el metrónomo.</p>
     </section>
 
-    <VirtualFretboard v-if="hasFretboardNotes" :notes="activeFretboardNotes" />
-
     <div v-if="loadingScore" class="rounded-xl bg-[#f2f6f2] px-4 py-3 text-sm text-[#63776b]">
       <div class="flex items-center gap-2">
         <Volume2 :size="16" />
@@ -389,6 +391,10 @@ onBeforeUnmount(() => {
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ec] pt-3">
       <p class="text-xs text-[#829087]">El cursor sigue la música durante la reproducción.</p>
       <a href="https://alphatab.net" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#638174] underline underline-offset-2">Powered by alphaTab</a>
+    </div>
+
+    <div v-if="fretboardVisible && hasFretboardNotes" class="fixed inset-x-3 bottom-3 z-40 mx-auto w-[min(960px,calc(100vw-1.5rem))]">
+      <VirtualFretboard :notes="activeFretboardNotes" />
     </div>
   </div>
 </template>
