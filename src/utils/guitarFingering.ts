@@ -177,18 +177,12 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     search(0, 0, new Set(occupiedStrings.keys()))
 
     if (!best) {
-      // A chord can exceed the physical constraints. Preserve playable
-      // individual positions rather than silently omitting its notes.
-      const fallback = ranked.map(item => item.options.find(option => !occupiedStrings.has(option.candidate.string))?.candidate)
-      for (let index = 0; index < solvable.length; index++) {
-        const candidate = fallback[index]
-        if (candidate) positions.set(solvable[index].note.id, { ...candidate, source: 'calculated' })
-      }
+      // Never invent an impossible fingering when no collision-free solution exists.
       warnings.push({
         groupId: group.id,
         noteIds: solvable.map(item => item.note.id),
-        code: 'stretch-exceeded',
-        message: 'No se encontró una combinación simultánea válida. Revisa el acorde y sus digitaciones.',
+        code: 'no-position',
+        message: 'No existe una combinación de cuerdas físicamente compatible para todas las notas simultáneas.',
       })
       continue
     }
