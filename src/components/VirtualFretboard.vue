@@ -53,7 +53,6 @@ const activeFretted = (string: number, fret: number, notes: FretboardNote[]) => 
           <rect v-if="activeOpen(string.number, notes)" x="78" :y="stringY(string.number) - 8" width="625" height="16" rx="8" fill="#4aa77b" opacity=".16" />
           <line :x1="78" :y1="stringY(string.number)" x2="704" :y2="stringY(string.number)" :stroke="activeOpen(string.number, notes) ? '#16875b' : '#827d70'" :stroke-width="string.number === 6 || string.number === 1 ? 2.8 : 1.8" />
           <text x="48" :y="stringY(string.number) + 4" text-anchor="middle" font-size="12" font-weight="700" fill="#40564a">{{ string.number }}</text>
-          <circle v-if="activeOpen(string.number, notes)" cx="78" :cy="stringY(string.number)" r="7" fill="#16875b" stroke="#fff" stroke-width="2" />
           <text v-if="activeOpen(string.number, notes)" x="86" :y="stringY(string.number) - 10" font-size="9" font-weight="700" fill="#16875b">al aire</text>
           <g v-for="fret in fretCount" :key="string.number + '-' + fret">
             <g v-for="(note, index) in activeFretted(string.number, fret, notes)" :key="string.number + '-' + fret + '-' + index">
