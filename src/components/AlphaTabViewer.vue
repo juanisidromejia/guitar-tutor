@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as alphaTab from '@coderline/alphatab'
 import { Pause, Play, RotateCcw, Volume2, Music2 } from 'lucide-vue-next'
 import VirtualFretboard from './VirtualFretboard.vue'
+import { resolveGuitarFingering, type FingeringGroup } from '../utils/guitarFingering'
 
 interface FretboardNote {
   string: number
@@ -28,37 +29,12 @@ const selectedTrackIndex = ref(0)
 const activeFretboardNotes = ref<FretboardNote[]>([])
 const fretboardVisible = ref(true)
 const hasFretboardNotes = computed(() => scoreTracks.value.length > 0)
+const fingeringWarnings = ref<string[]>([])
 let api: any = null
 let disposed = false
 let positionsByTrackAndPitch = new Map<string, FretboardNote[]>()
 let positionQueueIndexes = new Map<string, number>()
 let activeMidiNotes = new Map<string, FretboardNote>()
-
-const STANDARD_TUNING = [
-  { string: 6, midi: 40 },
-  { string: 5, midi: 45 },
-  { string: 4, midi: 50 },
-  { string: 3, midi: 55 },
-  { string: 2, midi: 59 },
-  { string: 1, midi: 64 },
-]
-
-function calculateFallbackPosition(noteKey: number): FretboardNote | null {
-  const candidates: FretboardNote[] = []
-  for (const tuning of STANDARD_TUNING) {
-    const fret = noteKey - tuning.midi
-    if (fret >= 0 && fret <= 20) {
-      candidates.push({
-        string: tuning.string,
-        fret,
-        noteKey,
-        source: 'calculated',
-      })
-    }
-  }
-  candidates.sort((a, b) => a.fret - b.fret || b.string - a.string)
-  return candidates[0] || null
-}
 
 function addNotePosition(trackIndex: number, noteKey: number, position: FretboardNote) {
   const key = `${trackIndex}:${noteKey}`
@@ -72,6 +48,7 @@ function indexScoreNotes(score: any) {
   positionQueueIndexes = new Map()
   activeMidiNotes.clear()
   activeFretboardNotes.value = []
+  fingeringWarnings.value = []
 
   const tracks = Array.from(score?.tracks || []) as any[]
   scoreTracks.value = tracks.map((track, index) => ({
@@ -81,10 +58,15 @@ function indexScoreNotes(score: any) {
   selectedTrackIndex.value = 0
 
   tracks.forEach((track, trackIndex) => {
+    const groups: FingeringGroup[] = []
+    const pitchByNoteId = new Map<string, number>()
+    let noteSequence = 0
+
     for (const staff of Array.from(track.staves || []) as any[]) {
       for (const bar of Array.from(staff.bars || []) as any[]) {
         for (const voice of Array.from(bar.voices || []) as any[]) {
           for (const beat of Array.from(voice.beats || []) as any[]) {
+            const groupNotes: FingeringGroup['notes'] = []
             for (const note of Array.from(beat.notes || []) as any[]) {
               const calculatedValue = typeof note.calculateRealValue === 'function'
                 ? note.calculateRealValue(false, false)
@@ -92,25 +74,47 @@ function indexScoreNotes(score: any) {
               const noteKey = Number(note.realValue ?? note.realValueWithoutHarmonic ?? calculatedValue)
               if (!Number.isFinite(noteKey)) continue
 
+              const id = `t${trackIndex}-n${noteSequence++}`
+              pitchByNoteId.set(id, noteKey)
               const string = Number(note.string)
               const fret = Number(note.fret)
-              const hasAuthoredPosition =
+              const hasExplicitPosition =
                 Number.isInteger(string) && string >= 1 && string <= 6 &&
                 Number.isInteger(fret) && fret >= 0
 
-              // AlphaTab maps MusicXML <technical><string>/<fret> into these
-              // note fields. Keep that authored position whenever it exists.
-              const position = hasAuthoredPosition
-                ? { string, fret, noteKey, source: 'musicxml' as const }
-                : calculateFallbackPosition(noteKey)
-
-              if (position) addNotePosition(trackIndex, noteKey, position)
+              groupNotes.push({
+                id,
+                pitch: noteKey,
+                ...(hasExplicitPosition ? { explicitString: string, explicitFret: fret } : {}),
+              })
+            }
+            if (groupNotes.length) {
+              groups.push({
+                id: `track-${trackIndex}-staff-${groups.length}`,
+                notes: groupNotes,
+              })
             }
           }
         }
       }
     }
+
+    const result = resolveGuitarFingering(groups)
+    result.positions.forEach((position, noteId) => {
+      const noteKey = pitchByNoteId.get(noteId)
+      if (noteKey === undefined) return
+      addNotePosition(trackIndex, noteKey, {
+        string: position.string,
+        fret: position.fret,
+        noteKey,
+        source: position.source,
+      })
+    })
+    for (const warning of result.warnings) {
+      fingeringWarnings.value.push(`Pista ${trackIndex + 1}: ${warning.message}`)
+    }
   })
+  fingeringWarnings.value = [...new Set(fingeringWarnings.value)]
 }
 
 function resolveScoreTrackIndex(midiTrack: number, noteKey: number): number {
@@ -362,6 +366,14 @@ onBeforeUnmount(() => {
       <p class="mt-3 text-xs leading-5 text-[#8a968e]">
         La cuenta previa utiliza el sonido del metrónomo antes de iniciar la partitura.
       </p>
+    </section>
+
+    <section v-if="fingeringWarnings.length" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+      <p class="font-bold">Revisar digitación automática</p>
+      <ul class="mt-1 list-disc space-y-1 pl-4">
+        <li v-for="warning in fingeringWarnings.slice(0, 4)" :key="warning">{{ warning }}</li>
+      </ul>
+      <p v-if="fingeringWarnings.length > 4" class="mt-1">Hay {{ fingeringWarnings.length - 4 }} advertencias adicionales.</p>
     </section>
 
     <section v-if="scoreTracks.length > 1" class="flex flex-wrap items-center gap-3 rounded-xl border border-[#e5ece5] bg-white p-3">
