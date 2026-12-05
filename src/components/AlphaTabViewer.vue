@@ -2,7 +2,15 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as alphaTab from '@coderline/alphatab'
 import { Pause, Play, RotateCcw, Volume2, Music2 } from 'lucide-vue-next'
-import VirtualFretboard, { type FretboardNote } from './VirtualFretboard.vue'
+import VirtualFretboard from './VirtualFretboard.vue'
+
+interface FretboardNote {
+  string: number
+  fret: number
+  noteKey: number
+  label?: string
+  source: 'musicxml' | 'calculated'
+}
 
 const props = defineProps<{ file: File }>()
 const host = ref<HTMLDivElement | null>(null)
