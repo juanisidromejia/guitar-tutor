@@ -113,18 +113,12 @@ function indexScoreNotes(score: any) {
 }
 
 function resolveScoreTrackIndex(midiTrack: number, noteKey: number): number {
-  const selectedKey = `${selectedTrackIndex.value}:${noteKey}`
-  // Prefer the selected score track, allowing for a generated MIDI conductor
-  // track at index 0 (which shifts musical tracks by one).
-  if (
-    (midiTrack === selectedTrackIndex.value || midiTrack - 1 === selectedTrackIndex.value) &&
-    positionsByTrackAndPitch.has(selectedKey)
-  ) return selectedTrackIndex.value
-
-  const directKey = `${midiTrack}:${noteKey}`
-  if (positionsByTrackAndPitch.has(directKey)) return midiTrack
-  const shiftedTrack = midiTrack - 1
-  if (shiftedTrack >= 0 && positionsByTrackAndPitch.has(`${shiftedTrack}:${noteKey}`)) return shiftedTrack
+  // Keep MIDI track identity exact for multitrack scores: guessing an offset
+  // could accidentally display accompaniment notes as the melody.
+  if (positionsByTrackAndPitch.has(`${midiTrack}:${noteKey}`)) return midiTrack
+  // A single-part score has no ambiguity even if its MIDI wrapper adds a
+  // conductor track and shifts the only musical track.
+  if (scoreTracks.value.length === 1 && positionsByTrackAndPitch.has(`0:${noteKey}`)) return 0
   return -1
 }
 
