@@ -37,7 +37,8 @@ watch(() => props.notes.map(note => note.fret), frets => {
 })
 
 const fretX = (fret: number) => {
-  const localFret = fret - startFret.value
+  // The left edge represents the fret immediately before startFret.
+  const localFret = fret - startFret.value + 1
   return 76 + (628 * localFret / fretCount)
 }
 const noteX = (fret: number) => fret === 0 ? 66 : (fretX(fret - 1) + fretX(fret)) / 2
