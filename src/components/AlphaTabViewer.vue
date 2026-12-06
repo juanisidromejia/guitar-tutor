@@ -11,6 +11,7 @@ interface FretboardNote {
   noteKey: number
   label?: string
   source: 'musicxml' | 'calculated'
+  isActive?: boolean
 }
 
 const props = defineProps<{ file: File }>()
@@ -35,6 +36,8 @@ let disposed = false
 let positionsByTrackAndPitch = new Map<string, FretboardNote[]>()
 let positionQueueIndexes = new Map<string, number>()
 let activeMidiNotes = new Map<string, FretboardNote>()
+const noteReleaseTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const VISUAL_HOLD_MS = 700
 
 function addNotePosition(trackIndex: number, noteKey: number, position: FretboardNote) {
   const key = `${trackIndex}:${noteKey}`
@@ -92,6 +95,7 @@ function indexScoreNotes(score: any) {
               groups.push({
                 id: `track-${trackIndex}-staff-${groups.length}`,
                 notes: groupNotes,
+                duration: Number(beat.duration),
               })
             }
           }
@@ -151,18 +155,33 @@ function handleMidiEventsPlayed(args: any) {
       const nextIndex = positionQueueIndexes.get(queueKey) || 0
       const position = positions[nextIndex % positions.length]
       positionQueueIndexes.set(queueKey, nextIndex + 1)
-      activeMidiNotes.set(eventId, position)
+      const pendingRelease = noteReleaseTimers.get(eventId)
+      if (pendingRelease) clearTimeout(pendingRelease)
+      noteReleaseTimers.delete(eventId)
+      activeMidiNotes.set(eventId, { ...position, isActive: true })
     } else if (
       event.type === midiTypes.NoteOff ||
       (event.type === midiTypes.NoteOn && Number(event.noteVelocity) === 0)
     ) {
-      activeMidiNotes.delete(eventId)
+      const current = activeMidiNotes.get(eventId)
+      if (!current) continue
+      activeMidiNotes.set(eventId, { ...current, isActive: false })
+      const pendingRelease = noteReleaseTimers.get(eventId)
+      if (pendingRelease) clearTimeout(pendingRelease)
+      const timer = setTimeout(() => {
+        activeMidiNotes.delete(eventId)
+        noteReleaseTimers.delete(eventId)
+        refreshActiveNotes()
+      }, VISUAL_HOLD_MS)
+      noteReleaseTimers.set(eventId, timer)
     }
   }
   refreshActiveNotes()
 }
 
 function clearFretboard() {
+  for (const timer of noteReleaseTimers.values()) clearTimeout(timer)
+  noteReleaseTimers.clear()
   activeMidiNotes.clear()
   activeFretboardNotes.value = []
   positionQueueIndexes = new Map()
