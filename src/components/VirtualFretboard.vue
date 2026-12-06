@@ -50,7 +50,7 @@ const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index)
 </script>
 
 <template>
-  <section class="rounded-2xl border border-[#dce8df] bg-[#fbfcfa] p-2 sm:p-3 shadow-[0_3px_14px_rgba(28,58,40,0.12)]">
+  <section class="w-full rounded-xl border border-[#dce8df] bg-[#fbfcfa] p-2 sm:rounded-2xl sm:p-3 shadow-[0_3px_14px_rgba(28,58,40,0.12)]">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
       <div>
         <p class="text-sm font-bold text-[#40564a]">Mástil virtual</p>
@@ -58,8 +58,8 @@ const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index)
       </div>
       <span class="rounded-full bg-[#e8f2eb] px-2 py-1 text-[10px] font-semibold text-[#36785e]">Sigue la melodía</span>
     </div>
-    <div class="overflow-x-auto">
-      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra, sexta cuerda arriba y primera abajo" class="block min-w-[520px] w-full">
+    <div class="w-full overflow-hidden">
+      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra, sexta cuerda arriba y primera abajo" class="block w-full min-w-0 h-auto">
         <rect x="62" y="18" width="650" height="232" rx="12" fill="#e9d8b8" />
         <rect x="62" y="18" width="14" height="232" rx="3" fill="#d7c29c" />
         <g v-for="fret in visibleFrets" :key="'fret-' + fret">
