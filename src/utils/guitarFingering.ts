@@ -8,6 +8,8 @@ export interface FingeringInputNote {
 export interface FingeringGroup {
   id: string
   notes: FingeringInputNote[]
+  /** alphaTab duration: whole=1, half=2, quarter=4, etc. */
+  duration?: number
 }
 
 export interface GuitarPosition {
@@ -62,6 +64,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
   const positions = new Map<string, GuitarPosition>()
   const warnings: FingeringWarning[] = []
   let previousHandPosition: number | null = null
+  let previousString: number | null = null
   let previousStringByPitch = new Map<number, number>()
 
   for (const group of groups) {
@@ -113,6 +116,8 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     if (!automatic.length) {
       const frets = [...fixed.values()].map(position => position.fret).filter(fret => fret > 0)
       if (frets.length) previousHandPosition = frets.reduce((sum, fret) => sum + fret, 0) / frets.length
+      const lastFixed = [...fixed.values()].at(-1)
+      if (lastFixed) previousString = lastFixed.string
       continue
     }
 
@@ -139,7 +144,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     const ranked = solvable.map(({ note, options }) => ({
       note,
       options: options
-        .map(candidate => ({ candidate, cost: candidateCost(candidate, note, previousHandPosition, previousStringByPitch) }))
+        .map(candidate => ({ candidate, cost: candidateCost(candidate, note, previousHandPosition, previousString, previousStringByPitch, group.duration) }))
         .sort((a, b) => a.cost - b.cost)
         .slice(0, 10),
     }))
@@ -212,6 +217,7 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     for (let index = 0; index < solvable.length; index++) {
       previousStringByPitch.set(solvable[index].note.pitch, best[index].string)
     }
+    if (best.length) previousString = best[best.length - 1].string
     for (const note of group.notes) {
       const position = positions.get(note.id)
       if (position) previousStringByPitch.set(note.pitch, position.string)
@@ -225,15 +231,41 @@ function candidateCost(
   candidate: Candidate,
   note: FingeringInputNote,
   previousHandPosition: number | null,
+  previousString: number | null,
   previousStringByPitch: Map<number, number>,
+  duration?: number,
 ): number {
-  let cost = candidate.fret * 0.18
-  if (previousHandPosition !== null && candidate.fret > 0) {
-    cost += Math.abs(candidate.fret - previousHandPosition) * 3
+  let cost = candidate.fret * 0.12
+  const isLongNote = duration === 1 || duration === 2
+  const movementWeight = isLongNote ? 0.9 : 3.2
+
+  // At the beginning of a phrase, strongly prefer first position (frets 1–4).
+  // Once the melody has moved higher, avoid returning to first position for
+  // every convenient note: stay in the established hand position instead.
+  if (previousHandPosition === null || previousHandPosition <= 4) {
+    if (candidate.fret > 4) cost += 7 + (candidate.fret - 4) * 1.2
+  } else if (candidate.fret > 0 && candidate.fret <= 4 && !isLongNote) {
+    cost += 8 + (previousHandPosition - candidate.fret) * 0.8
   }
-  const previousString = previousStringByPitch.get(note.pitch)
-  if (previousString !== undefined) cost += Math.abs(candidate.string - previousString) * 1.4
-  // Position continuity outranks the convenience of an open string.
-  if (candidate.fret === 0 && previousHandPosition !== null && previousHandPosition > 2) cost += 2.5
+
+  if (previousHandPosition !== null && candidate.fret > 0) {
+    cost += Math.abs(candidate.fret - previousHandPosition) * movementWeight
+  }
+
+  // Prefer a nearby string when it gives a natural continuation. A long
+  // note can justify changing position/string because the player has time.
+  if (previousString !== null && candidate.string !== previousString) {
+    cost += isLongNote ? 0.35 : 1.8
+  }
+  const previousStringForPitch = previousStringByPitch.get(note.pitch)
+  if (previousStringForPitch !== undefined) {
+    cost += Math.abs(candidate.string - previousStringForPitch) * 1.1
+  }
+
+  // Open strings are useful, but should not pull the hand away from an
+  // established higher position on short notes.
+  if (candidate.fret === 0 && previousHandPosition !== null && previousHandPosition > 2) {
+    cost += isLongNote ? 0.8 : 4
+  }
   return cost
 }
