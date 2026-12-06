@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-4" :class="{ 'pb-64': fretboardVisible && hasFretboardNotes }">
+  <div class="space-y-3 sm:space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <p class="truncate text-sm font-bold text-[#52685c]">{{ scoreTitle || file.name }}</p>
@@ -417,20 +417,40 @@ onBeforeUnmount(() => {
     </p>
     <p v-if="error" class="rounded-xl bg-red-50 p-4 text-sm text-red-700">{{ error }}</p>
 
-    <div ref="host" class="alpha-tab-host max-w-full overflow-x-auto rounded-xl bg-white" />
+    <section class="score-pane rounded-xl border border-[#e5ece5] bg-white">
+      <div ref="host" class="alpha-tab-host max-w-full overflow-auto rounded-xl bg-white" />
+    </section>
 
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ec] pt-3">
       <p class="text-xs text-[#829087]">El cursor sigue la música durante la reproducción.</p>
       <a href="https://alphatab.net" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#638174] underline underline-offset-2">Powered by alphaTab</a>
     </div>
 
-    <div v-if="fretboardVisible && hasFretboardNotes" class="fixed inset-x-3 bottom-3 z-40 mx-auto w-[min(960px,calc(100vw-1.5rem))]">
+    <div v-if="fretboardVisible && hasFretboardNotes" class="fretboard-pane w-full">
       <VirtualFretboard :notes="activeFretboardNotes" />
     </div>
   </div>
 </template>
 
 <style>
+.score-pane {
+  min-height: 180px;
+}
+.score-pane .alpha-tab-host {
+  height: min(46dvh, 440px);
+  min-height: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fretboard-pane {
+  max-width: 960px;
+  margin-inline: auto;
+}
+@media (min-width: 768px) {
+  .score-pane .alpha-tab-host {
+    height: min(56dvh, 620px);
+  }
+}
 .alpha-tab-host .at-cursor-bar {
   background: rgb(182 229 199 / 28%);
 }
