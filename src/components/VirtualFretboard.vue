@@ -7,6 +7,7 @@ interface FretboardNote {
   noteKey: number
   label?: string
   source: 'musicxml' | 'calculated'
+  isActive?: boolean
 }
 
 const props = defineProps<{ notes: FretboardNote[] }>()
@@ -66,13 +67,13 @@ const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index)
           <text :x="(fretX(fret - 1) + fretX(fret)) / 2" y="13" text-anchor="middle" font-size="10" fill="#78816f">{{ fret }}</text>
         </g>
         <g v-for="string in strings" :key="string.number">
-          <rect v-if="activeOpen(string.number)" x="78" :y="stringY(string.number) - 8" width="625" height="16" rx="8" fill="#4aa77b" opacity=".18" />
-          <line x1="78" :y1="stringY(string.number)" x2="704" :y2="stringY(string.number)" :stroke="activeOpen(string.number) ? '#16875b' : '#827d70'" :stroke-width="string.number === 6 || string.number === 1 ? 2.8 : 1.8" />
+          <rect v-if="activeOpen(string.number)" x="78" :y="stringY(string.number) - 8" width="625" height="16" rx="8" fill="#4aa77b" :opacity="props.notes.some(note => note.string === string.number && note.fret === 0 && note.isActive) ? .28 : .10" />
+          <line x1="78" :y1="stringY(string.number)" x2="704" :y2="stringY(string.number)" :stroke="activeOpen(string.number) ? (props.notes.some(note => note.string === string.number && note.fret === 0 && note.isActive) ? '#16875b' : '#70a58a') : '#827d70'" :stroke-width="string.number === 6 || string.number === 1 ? 2.8 : 1.8" />
           <text x="48" :y="stringY(string.number) + 4" text-anchor="middle" font-size="12" font-weight="700" fill="#40564a">{{ string.number }}</text>
           <text v-if="activeOpen(string.number)" x="84" :y="stringY(string.number) - 9" font-size="9" font-weight="700" fill="#16875b">al aire</text>
           <g v-for="fret in visibleFrets" :key="string.number + '-' + fret">
             <g v-for="(note, index) in activeFretted(string.number, fret)" :key="string.number + '-' + fret + '-' + index">
-              <circle :cx="noteX(fret)" :cy="stringY(string.number)" r="11" fill="#176b5b" stroke="#fff" stroke-width="2" />
+              <circle :cx="noteX(fret)" :cy="stringY(string.number)" r="11" :fill="note.isActive ? '#176b5b' : '#78a58f'" stroke="#fff" stroke-width="2" :opacity="note.isActive ? 1 : .72" />
               <text :x="noteX(fret)" :y="stringY(string.number) + 3.5" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">{{ note.fret }}</text>
             </g>
           </g>
