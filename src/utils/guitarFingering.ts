@@ -116,7 +116,8 @@ export function resolveGuitarFingering(groups: FingeringGroup[]): FingeringResul
     if (!automatic.length) {
       const frets = [...fixed.values()].map(position => position.fret).filter(fret => fret > 0)
       if (frets.length) previousHandPosition = frets.reduce((sum, fret) => sum + fret, 0) / frets.length
-      const lastFixed = [...fixed.values()].at(-1)
+      const fixedValues = [...fixed.values()]
+      const lastFixed = fixedValues[fixedValues.length - 1]
       if (lastFixed) previousString = lastFixed.string
       continue
     }
