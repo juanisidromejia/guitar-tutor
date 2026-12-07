@@ -10,36 +10,24 @@ const scores = ref<ScoreRecord[]>([])
 const error = ref('')
 const saving = ref(false)
 const openingId = ref<string | null>(null)
-interface BundledScore { file: string; title: string; description?: string }
-const bundledScores = ref<BundledScore[]>([])
-const bundledLoading = ref(false)
-
-async function refreshBundledScores() {
-  bundledLoading.value = true
-  try {
-    const response = await fetch(`${import.meta.env.BASE_URL}partituras/index.json`, { cache: 'no-cache' })
-    if (!response.ok) throw new Error('No se pudo leer el catálogo de partituras incluidas.')
-    const catalog = await response.json()
-    bundledScores.value = Array.isArray(catalog)
-      ? catalog.filter((entry): entry is BundledScore =>
-          typeof entry?.file === 'string' && typeof entry?.title === 'string' &&
-          /\\.(xml|musicxml)$/i.test(entry.file) && !entry.file.includes('..') && !entry.file.includes('/'),
-        )
-      : []
-  } catch {
-    bundledScores.value = []
-  } finally {
-    bundledLoading.value = false
-  }
-}
+interface BundledScore { file: string; title: string; url: string }
+const bundledScoreFiles = import.meta.glob('../assets/partituras/*.{xml,musicxml}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+const bundledScores = ref<BundledScore[]>(Object.entries(bundledScoreFiles).map(([path, url]) => {
+  const file = path.split('/').pop() || path
+  const title = file.replace(/\.(xml|musicxml)$/i, '').replace(/[-_]+/g, ' ')
+  return { file, title, url }
+}))
 
 async function openBundledScore(score: BundledScore) {
   openingId.value = `bundled:${score.file}`
   error.value = ''
   try {
-    const url = `${import.meta.env.BASE_URL}partituras/${encodeURIComponent(score.file)}`
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`No se encontró el archivo ${score.file} en public/partituras/.`)
+    const response = await fetch(score.url)
+    if (!response.ok) throw new Error(`No se pudo cargar ${score.file}.`)
     const blob = await response.blob()
     file.value = new File([blob], score.file, { type: 'application/xml', lastModified: Date.now() })
     activeScoreId.value = null
