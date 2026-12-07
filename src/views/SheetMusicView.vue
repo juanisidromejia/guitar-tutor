@@ -10,6 +10,45 @@ const scores = ref<ScoreRecord[]>([])
 const error = ref('')
 const saving = ref(false)
 const openingId = ref<string | null>(null)
+interface BundledScore { file: string; title: string; description?: string }
+const bundledScores = ref<BundledScore[]>([])
+const bundledLoading = ref(false)
+
+async function refreshBundledScores() {
+  bundledLoading.value = true
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}partituras/index.json`, { cache: 'no-cache' })
+    if (!response.ok) throw new Error('No se pudo leer el catálogo de partituras incluidas.')
+    const catalog = await response.json()
+    bundledScores.value = Array.isArray(catalog)
+      ? catalog.filter((entry): entry is BundledScore =>
+          typeof entry?.file === 'string' && typeof entry?.title === 'string' &&
+          /\\.(xml|musicxml)$/i.test(entry.file) && !entry.file.includes('..') && !entry.file.includes('/'),
+        )
+      : []
+  } catch {
+    bundledScores.value = []
+  } finally {
+    bundledLoading.value = false
+  }
+}
+
+async function openBundledScore(score: BundledScore) {
+  openingId.value = `bundled:${score.file}`
+  error.value = ''
+  try {
+    const url = `${import.meta.env.BASE_URL}partituras/${encodeURIComponent(score.file)}`
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`No se encontró el archivo ${score.file} en public/partituras/.`)
+    const blob = await response.blob()
+    file.value = new File([blob], score.file, { type: 'application/xml', lastModified: Date.now() })
+    activeScoreId.value = null
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'No se pudo abrir la partitura incluida.'
+  } finally {
+    openingId.value = null
+  }
+}
 
 async function refreshLibrary() {
   try {
@@ -84,7 +123,7 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-onMounted(refreshLibrary)
+onMounted(() => { void refreshLibrary(); void refreshBundledScores() })
 </script>
 
 <template>
@@ -114,8 +153,31 @@ onMounted(refreshLibrary)
 
     <section class="panel mt-5 p-5 sm:p-6">
       <div class="mb-4 flex items-center gap-2">
+        <FileMusic :size="19" class="text-[#43866a]" />
+        <h2 class="text-lg font-bold">Partituras incluidas</h2>
+        <span class="ml-auto rounded-full bg-[#edf3ed] px-2.5 py-1 text-xs font-semibold text-[#60766a]">{{ bundledScores.length }}</span>
+      </div>
+      <div v-if="bundledScores.length" class="divide-y divide-[#edf1ec]">
+        <div v-for="score in bundledScores" :key="score.file" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef4ef] text-[#43866a]"><FileMusic :size="19" /></span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-semibold text-[#34483c]">{{ score.title }}</p>
+            <p class="truncate text-xs text-[#87938a]">{{ score.description || score.file }}</p>
+          </div>
+          <button class="primary shrink-0" :disabled="openingId === `bundled:${score.file}`" @click="openBundledScore(score)">
+            {{ openingId === `bundled:${score.file}` ? 'Abriendo…' : 'Abrir' }}
+          </button>
+        </div>
+      </div>
+      <p v-else class="rounded-xl bg-[#f5f8f5] p-4 text-sm leading-6 text-[#788780]">
+        {{ bundledLoading ? 'Cargando partituras incluidas…' : 'Todavía no hay partituras de ejemplo. Añade archivos XML o MusicXML en public/partituras/ y regístralos en index.json; aparecerán aquí para todos los estudiantes después del despliegue.' }}
+      </p>
+    </section>
+
+    <section class="panel mt-5 p-5 sm:p-6">
+      <div class="mb-4 flex items-center gap-2">
         <Library :size="19" class="text-[#43866a]" />
-        <h2 class="text-lg font-bold">Biblioteca</h2>
+        <h2 class="text-lg font-bold">Mi biblioteca</h2>
         <span class="ml-auto rounded-full bg-[#edf3ed] px-2.5 py-1 text-xs font-semibold text-[#60766a]">{{ scores.length }}</span>
       </div>
       <div v-if="scores.length" class="divide-y divide-[#edf1ec]">
