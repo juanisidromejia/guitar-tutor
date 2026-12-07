@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
 <style>
 .score-player-shell {
   min-height: 0;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  padding-bottom: 0;
 }
 .score-pane {
   min-height: 0;
@@ -540,7 +540,6 @@ details summary {
 .alpha-tab-host .at-highlight * { fill: #176b5b; stroke: #176b5b; }
 .alpha-tab-host svg { max-width: 100%; height: auto; }
 @media (min-width: 768px) {
-  .score-player-shell { padding-bottom: 92px; }
   .score-pane .alpha-tab-host { height: min(62dvh, 700px); }
   .fretboard-pane svg { max-height: none; }
   .playback-dock { inset-inline: auto 24px; bottom: 18px; width: max-content; border: 1px solid #dce8df; border-radius: 18px; padding: 10px 18px; }
