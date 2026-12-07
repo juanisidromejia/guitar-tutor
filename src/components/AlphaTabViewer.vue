@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as alphaTab from '@coderline/alphatab'
-import { Pause, Play, RotateCcw, Volume2, Music2 } from 'lucide-vue-next'
+import { Pause, Play, RotateCcw, Volume2, Music2, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import VirtualFretboard from './VirtualFretboard.vue'
 import { resolveGuitarFingering, type FingeringGroup } from '../utils/guitarFingering'
 
@@ -28,6 +28,10 @@ const metronomeVolume = ref(0.55)
 const scoreTracks = ref<{ index: number; name: string }[]>([])
 const selectedTrackIndex = ref(0)
 const activeFretboardNotes = ref<FretboardNote[]>([])
+const currentTick = ref(0)
+const currentBar = ref(1)
+const totalBars = ref(1)
+const swipeStart = ref<{ x: number; y: number } | null>(null)
 const fretboardVisible = ref(true)
 const hasFretboardNotes = computed(() => scoreTracks.value.length > 0)
 const fingeringWarnings = ref<string[]>([])
@@ -236,6 +240,10 @@ async function loadScore() {
         soundFont: `${import.meta.env.BASE_URL}soundfont/sonivox.sf2`,
         scrollElement: host.value,
       },
+      display: {
+        scale: window.matchMedia('(max-width: 640px)').matches ? 0.82 : 1,
+        padding: window.matchMedia('(max-width: 640px)').matches ? [8, 10] : [20, 20],
+      },
     }
 
     api = new alphaTab.AlphaTabApi(host.value, settings)
@@ -248,9 +256,23 @@ async function loadScore() {
     api.scoreLoaded.on((score: any) => {
       if (!disposed) {
         scoreTitle.value = score.title || props.file.name
+        totalBars.value = Math.max(1, score.masterBars?.length || 1)
+        currentBar.value = 1
+        currentTick.value = 0
         indexScoreNotes(score)
         loadingScore.value = false
       }
+    })
+    api.playerPositionChanged.on((position: any) => {
+      const tick = Number(position?.currentTick ?? api?.tickPosition ?? 0)
+      currentTick.value = tick
+      const bars = api?.score?.masterBars || []
+      let index = 0
+      for (let i = 0; i < bars.length; i++) {
+        if (Number(bars[i].start) <= tick) index = i
+        else break
+      }
+      currentBar.value = index + 1
     })
     api.playerFinished.on(() => {
       if (!disposed) {
@@ -300,6 +322,36 @@ function togglePlayback() {
   }
 }
 
+function seekBar(direction: number) {
+  if (!api || !playerReady.value) return
+  const bars = api.score?.masterBars || []
+  if (!bars.length) return
+  let index = 0
+  for (let i = 0; i < bars.length; i++) {
+    if (Number(bars[i].start) <= Number(api.tickPosition || 0)) index = i
+    else break
+  }
+  const target = Math.max(0, Math.min(bars.length - 1, index + direction))
+  api.tickPosition = Number(bars[target].start)
+  currentBar.value = target + 1
+  currentTick.value = Number(bars[target].start)
+  api.scrollToCursor?.()
+}
+
+function onScorePointerDown(event: PointerEvent) {
+  swipeStart.value = { x: event.clientX, y: event.clientY }
+}
+
+function onScorePointerUp(event: PointerEvent) {
+  if (!swipeStart.value) return
+  const dx = event.clientX - swipeStart.value.x
+  const dy = event.clientY - swipeStart.value.y
+  swipeStart.value = null
+  if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    seekBar(dx < 0 ? 1 : -1)
+  }
+}
+
 function stopPlayback() {
   if (!api) return
   api.stop()
@@ -320,125 +372,105 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-3 sm:space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="score-player-shell space-y-2 sm:space-y-3">
+    <header class="flex min-w-0 items-center justify-between gap-2 px-1">
       <div class="min-w-0">
         <p class="truncate text-sm font-bold text-[#52685c]">{{ scoreTitle || file.name }}</p>
-        <p class="mt-1 text-xs text-[#829087]">Partitura MusicXML</p>
+        <p class="text-[11px] text-[#829087]">Partitura MusicXML · Compás {{ currentBar }} de {{ totalBars }}</p>
       </div>
-      <div class="flex items-center gap-2">
-        <button class="primary disabled:cursor-not-allowed disabled:opacity-45" :disabled="!playerReady" @click="togglePlayback">
-          <Pause v-if="isPlaying" :size="17" />
-          <Play v-else :size="17" />
-          {{ isPlaying ? 'Pausar' : 'Reproducir' }}
-        </button>
-        <button class="secondary" :disabled="!playerReady" aria-label="Detener" @click="stopPlayback">
-          <RotateCcw :size="17" />
-        </button>
-        <button v-if="hasFretboardNotes" class="secondary" type="button" :aria-pressed="fretboardVisible" @click="fretboardVisible = !fretboardVisible">
-          {{ fretboardVisible ? 'Ocultar mástil' : 'Mostrar mástil' }}
-        </button>
-      </div>
-    </div>
+      <button v-if="hasFretboardNotes" class="secondary shrink-0 !px-3 !py-2 text-xs" type="button" :aria-pressed="fretboardVisible" @click="fretboardVisible = !fretboardVisible">
+        {{ fretboardVisible ? 'Ocultar mástil' : 'Ver mástil' }}
+      </button>
+    </header>
 
-    <section class="rounded-xl border border-[#e5ece5] bg-[#f8faf8] p-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <Music2 :size="18" class="text-[#43866a]" />
-          <div>
-            <p class="text-sm font-bold text-[#40564a]">Metrónomo</p>
-            <p class="text-xs text-[#849087]">Sigue el compás y el tempo de la partitura</p>
+    <details class="score-options rounded-lg border border-[#e5ece5] bg-[#f8faf8]">
+      <summary class="cursor-pointer px-3 py-2 text-xs font-semibold text-[#52685c]">Opciones de reproducción y pistas</summary>
+      <div class="grid gap-3 border-t border-[#e5ece5] p-3 sm:grid-cols-2">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[#64776b]">Metrónomo</span>
+            <button class="secondary !px-3 !py-1.5 text-xs" :disabled="!playerReady" :aria-pressed="metronomeEnabled" @click="toggleMetronome">
+              {{ metronomeEnabled ? 'Desactivar' : 'Activar' }}
+            </button>
           </div>
+          <label class="block text-xs text-[#64776b]">
+            Volumen {{ Math.round(metronomeVolume * 100) }}%
+            <input class="mt-1 w-full accent-[#43866a]" type="range" min="0" max="1" step="0.05" :value="metronomeVolume" :disabled="!playerReady || !metronomeEnabled" @input="updateMetronomeVolume(Number(($event.target as HTMLInputElement).value))">
+          </label>
+          <label class="flex items-center gap-2 text-xs text-[#52685c]">
+            <input type="checkbox" class="h-4 w-4 accent-[#43866a]" :checked="countInEnabled" :disabled="!playerReady" @change="toggleCountIn">
+            Cuenta previa
+          </label>
         </div>
-        <button class="secondary" :disabled="!playerReady" :aria-pressed="metronomeEnabled" @click="toggleMetronome">
-          {{ metronomeEnabled ? 'Desactivar' : 'Activar' }}
-        </button>
+        <div v-if="scoreTracks.length > 1" class="space-y-1">
+          <label for="melody-track" class="text-xs font-semibold text-[#52685c]">Pista que sigue el mástil</label>
+          <select id="melody-track" v-model.number="selectedTrackIndex" class="w-full rounded-lg border border-[#dce6dd] bg-white px-3 py-2 text-sm text-[#40564a]">
+            <option v-for="track in scoreTracks" :key="track.index" :value="track.index">{{ track.name }}</option>
+          </select>
+          <p class="text-[11px] text-[#849087]">El mástil sigue solo la pista seleccionada.</p>
+        </div>
       </div>
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
-        <label class="block">
-          <span class="flex items-center justify-between text-xs font-semibold text-[#64776b]">
-            Volumen del metrónomo
-            <span>{{ Math.round(metronomeVolume * 100) }}%</span>
-          </span>
-          <input
-            class="mt-2 w-full accent-[#43866a]"
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            :value="metronomeVolume"
-            :disabled="!playerReady || !metronomeEnabled"
-            @input="updateMetronomeVolume(Number(($event.target as HTMLInputElement).value))"
-          >
-        </label>
-        <label class="flex items-center gap-3 self-end text-sm text-[#52685c]">
-          <input
-            type="checkbox"
-            class="h-4 w-4 accent-[#43866a]"
-            :checked="countInEnabled"
-            :disabled="!playerReady"
-            @change="toggleCountIn"
-          >
-          Cuenta previa antes de reproducir
-        </label>
-      </div>
-      <p class="mt-3 text-xs leading-5 text-[#8a968e]">
-        La cuenta previa utiliza el sonido del metrónomo antes de iniciar la partitura.
-      </p>
-    </section>
+    </details>
 
-    <section v-if="fingeringWarnings.length" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-      <p class="font-bold">Revisar digitación automática</p>
-      <ul class="mt-1 list-disc space-y-1 pl-4">
+    <details v-if="fingeringWarnings.length" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <summary class="cursor-pointer font-semibold">Revisar digitación automática ({{ fingeringWarnings.length }})</summary>
+      <ul class="mt-2 list-disc space-y-1 pl-4">
         <li v-for="warning in fingeringWarnings.slice(0, 4)" :key="warning">{{ warning }}</li>
       </ul>
       <p v-if="fingeringWarnings.length > 4" class="mt-1">Hay {{ fingeringWarnings.length - 4 }} advertencias adicionales.</p>
-    </section>
-
-    <section v-if="scoreTracks.length > 1" class="flex flex-wrap items-center gap-3 rounded-xl border border-[#e5ece5] bg-white p-3">
-      <label for="melody-track" class="text-sm font-semibold text-[#52685c]">Pista de melodía</label>
-      <select id="melody-track" v-model.number="selectedTrackIndex" class="min-w-0 flex-1 rounded-lg border border-[#dce6dd] bg-[#f8faf8] px-3 py-2 text-sm text-[#40564a]">
-        <option v-for="track in scoreTracks" :key="track.index" :value="track.index">{{ track.name }}</option>
-      </select>
-      <p class="w-full text-xs text-[#849087]">El mástil sigue únicamente la pista seleccionada, no las demás pistas ni el metrónomo.</p>
-    </section>
+    </details>
 
     <div v-if="loadingScore" class="rounded-xl bg-[#f2f6f2] px-4 py-3 text-sm text-[#63776b]">
-      <div class="flex items-center gap-2">
-        <Volume2 :size="16" />
-        <span>Cargando partitura y preparando el sonido…</span>
-      </div>
+      <div class="flex items-center gap-2"><Volume2 :size="16" /><span>Cargando partitura y preparando el sonido…</span></div>
       <div v-if="loadProgress > 0" class="mt-2 h-1.5 overflow-hidden rounded-full bg-[#dce8de]">
         <div class="h-full rounded-full bg-[#43866a]" :style="{ width: loadProgress + '%' }" />
       </div>
     </div>
-    <p v-if="!loadingScore && !playerReady && !error" class="rounded-xl bg-[#f2f6f2] p-3 text-sm text-[#63776b]">
-      La partitura está abierta. El reproductor está preparando el instrumento…
-    </p>
+    <p v-if="!loadingScore && !playerReady && !error" class="rounded-xl bg-[#f2f6f2] p-3 text-xs text-[#63776b]">La partitura está abierta. El reproductor está preparando el instrumento…</p>
     <p v-if="error" class="rounded-xl bg-red-50 p-4 text-sm text-red-700">{{ error }}</p>
 
-    <section class="score-pane rounded-xl border border-[#e5ece5] bg-white">
+    <section class="score-pane rounded-xl border border-[#e5ece5] bg-white" @pointerdown="onScorePointerDown" @pointerup="onScorePointerUp" @pointercancel="swipeStart = null">
       <div ref="host" class="alpha-tab-host max-w-full overflow-auto rounded-xl bg-white" />
+      <p class="px-2 pb-1 text-center text-[10px] text-[#9aa69e] sm:hidden">Desliza a izquierda o derecha para cambiar de compás</p>
     </section>
 
-    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ec] pt-3">
-      <p class="text-xs text-[#829087]">El cursor sigue la música durante la reproducción.</p>
-      <a href="https://alphatab.net" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#638174] underline underline-offset-2">Powered by alphaTab</a>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ec] pt-2">
+      <p class="text-[11px] text-[#829087]">El cursor sigue la música durante la reproducción.</p>
+      <a href="https://alphatab.net" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-[#638174] underline underline-offset-2">Powered by alphaTab</a>
     </div>
 
     <div v-if="fretboardVisible && hasFretboardNotes" class="fretboard-pane w-full">
       <VirtualFretboard :notes="activeFretboardNotes" />
     </div>
+
+    <nav class="playback-dock" aria-label="Controles de reproducción">
+      <button class="dock-button" type="button" :disabled="!playerReady || currentBar <= 1" aria-label="Compás anterior" @click="seekBar(-1)">
+        <ChevronLeft :size="20" /><span>Anterior</span>
+      </button>
+      <button class="dock-play" type="button" :disabled="!playerReady" :aria-label="isPlaying ? 'Pausar' : 'Reproducir'" @click="togglePlayback">
+        <Pause v-if="isPlaying" :size="23" /><Play v-else :size="23" />
+      </button>
+      <button class="dock-button" type="button" :disabled="!playerReady || currentBar >= totalBars" aria-label="Compás siguiente" @click="seekBar(1)">
+        <ChevronRight :size="20" /><span>Siguiente</span>
+      </button>
+      <button class="dock-stop" type="button" :disabled="!playerReady" aria-label="Detener y volver al inicio" @click="stopPlayback">
+        <RotateCcw :size="18" /><span>Inicio</span>
+      </button>
+    </nav>
   </div>
 </template>
 
 <style>
+.score-player-shell {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom));
+}
 .score-pane {
-  min-height: 180px;
+  min-height: 160px;
+  touch-action: pan-y;
 }
 .score-pane .alpha-tab-host {
-  height: min(46dvh, 440px);
-  min-height: 180px;
+  height: min(56dvh, 520px);
+  min-height: 160px;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -446,24 +478,61 @@ onBeforeUnmount(() => {
   max-width: 960px;
   margin-inline: auto;
 }
+.score-options summary,
+details summary {
+  list-style-position: inside;
+}
+.playback-dock {
+  position: fixed;
+  z-index: 50;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 22px);
+  padding: 9px 12px calc(9px + env(safe-area-inset-bottom));
+  border-top: 1px solid #dce8df;
+  background: rgb(250 252 249 / 96%);
+  box-shadow: 0 -5px 20px rgb(30 55 38 / 10%);
+  backdrop-filter: blur(12px);
+}
+.dock-button,
+.dock-stop {
+  display: flex;
+  min-width: 54px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 0;
+  background: transparent;
+  color: #52685c;
+  font-size: 10px;
+  font-weight: 600;
+}
+.dock-button:disabled,
+.dock-stop:disabled {
+  opacity: .35;
+}
+.dock-play {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 999px;
+  background: #43866a;
+  color: white;
+  box-shadow: 0 2px 8px rgb(30 80 55 / 22%);
+}
+.dock-play:disabled { opacity: .4; }
+.alpha-tab-host .at-cursor-bar { background: rgb(182 229 199 / 28%); }
+.alpha-tab-host .at-cursor-beat { width: 3px; background: #176b5b; }
+.alpha-tab-host .at-highlight * { fill: #176b5b; stroke: #176b5b; }
+.alpha-tab-host svg { max-width: 100%; height: auto; }
 @media (min-width: 768px) {
-  .score-pane .alpha-tab-host {
-    height: min(56dvh, 620px);
-  }
-}
-.alpha-tab-host .at-cursor-bar {
-  background: rgb(182 229 199 / 28%);
-}
-.alpha-tab-host .at-cursor-beat {
-  width: 3px;
-  background: #176b5b;
-}
-.alpha-tab-host .at-highlight * {
-  fill: #176b5b;
-  stroke: #176b5b;
-}
-.alpha-tab-host svg {
-  max-width: 100%;
-  height: auto;
+  .score-player-shell { padding-bottom: 92px; }
+  .score-pane .alpha-tab-host { height: min(62dvh, 700px); }
+  .playback-dock { inset-inline: auto 24px; bottom: 18px; width: max-content; border: 1px solid #dce8df; border-radius: 18px; padding: 10px 18px; }
 }
 </style>
