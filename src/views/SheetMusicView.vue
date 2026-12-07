@@ -123,7 +123,7 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-onMounted(() => { void refreshLibrary(); void refreshBundledScores() })
+onMounted(refreshLibrary)
 </script>
 
 <template>
@@ -170,7 +170,7 @@ onMounted(() => { void refreshLibrary(); void refreshBundledScores() })
         </div>
       </div>
       <p v-else class="rounded-xl bg-[#f5f8f5] p-4 text-sm leading-6 text-[#788780]">
-        {{ bundledLoading ? 'Cargando partituras incluidas…' : 'Todavía no hay partituras de ejemplo. Añade archivos XML o MusicXML en public/partituras/ y regístralos en index.json; aparecerán aquí para todos los estudiantes después del despliegue.' }}
+        Todavía no hay partituras de ejemplo. Añade archivos XML o MusicXML en src/assets/partituras/; aparecerán aquí automáticamente después del despliegue.
       </p>
     </section>
 
