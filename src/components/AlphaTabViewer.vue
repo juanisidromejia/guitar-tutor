@@ -241,7 +241,7 @@ async function loadScore() {
         scrollElement: host.value,
       },
       display: {
-        scale: window.matchMedia('(max-width: 640px)').matches ? 1 : 1,
+        scale: 1,
         padding: window.matchMedia('(max-width: 640px)').matches ? [2, 4] : [16, 18],
       },
     }
