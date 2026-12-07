@@ -150,7 +150,7 @@ onMounted(refreshLibrary)
           <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef4ef] text-[#43866a]"><FileMusic :size="19" /></span>
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-semibold text-[#34483c]">{{ score.title }}</p>
-            <p class="truncate text-xs text-[#87938a]">{{ score.description || score.file }}</p>
+            <p class="truncate text-xs text-[#87938a]">{{ score.file }}</p>
           </div>
           <button class="primary shrink-0" :disabled="openingId === `bundled:${score.file}`" @click="openBundledScore(score)">
             {{ openingId === `bundled:${score.file}` ? 'Abriendo…' : 'Abrir' }}
