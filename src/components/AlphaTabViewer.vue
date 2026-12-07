@@ -356,6 +356,8 @@ function stopPlayback() {
   if (!api) return
   api.stop()
   isPlaying.value = false
+  currentTick.value = 0
+  currentBar.value = 1
   clearFretboard()
 }
 
