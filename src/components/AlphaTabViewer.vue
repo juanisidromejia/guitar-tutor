@@ -241,8 +241,8 @@ async function loadScore() {
         scrollElement: host.value,
       },
       display: {
-        scale: window.matchMedia('(max-width: 640px)').matches ? 0.82 : 1,
-        padding: window.matchMedia('(max-width: 640px)').matches ? [8, 10] : [20, 20],
+        scale: window.matchMedia('(max-width: 640px)').matches ? 1 : 1,
+        padding: window.matchMedia('(max-width: 640px)').matches ? [2, 4] : [16, 18],
       },
     }
 
@@ -464,21 +464,28 @@ onBeforeUnmount(() => {
 
 <style>
 .score-player-shell {
-  padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  min-height: 0;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 .score-pane {
-  min-height: 160px;
+  min-height: 0;
   touch-action: pan-y;
 }
 .score-pane .alpha-tab-host {
-  height: min(56dvh, 520px);
-  min-height: 160px;
+  height: clamp(190px, 36dvh, 310px);
+  min-height: 190px;
   overflow: auto;
   overscroll-behavior: contain;
 }
 .fretboard-pane {
   max-width: 960px;
-  margin-inline: auto;
+  margin: 0 auto;
+}
+.fretboard-pane > section {
+  padding: 6px 8px;
+}
+.fretboard-pane svg {
+  max-height: clamp(112px, 20dvh, 170px);
 }
 .score-options summary,
 details summary {
@@ -535,6 +542,7 @@ details summary {
 @media (min-width: 768px) {
   .score-player-shell { padding-bottom: 92px; }
   .score-pane .alpha-tab-host { height: min(62dvh, 700px); }
+  .fretboard-pane svg { max-height: none; }
   .playback-dock { inset-inline: auto 24px; bottom: 18px; width: max-content; border: 1px solid #dce8df; border-radius: 18px; padding: 10px 18px; }
 }
 </style>
