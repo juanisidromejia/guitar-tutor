@@ -115,7 +115,7 @@ onMounted(refreshLibrary)
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ 'has-score-player': !!file }">
     <div class="mb-6">
       <p class="eyebrow">Lectura y escucha musical</p>
       <h1 class="mt-1 text-3xl font-black">Mis partituras</h1>
@@ -201,3 +201,14 @@ onMounted(refreshLibrary)
     </p>
   </div>
 </template>
+
+<style scoped>
+.page.has-score-player {
+  padding-bottom: calc(176px + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .page.has-score-player {
+    padding-bottom: 120px;
+  }
+}
+</style>
