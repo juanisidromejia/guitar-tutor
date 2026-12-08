@@ -25,6 +25,7 @@ const scoreTitle = ref('')
 const metronomeEnabled = ref(false)
 const countInEnabled = ref(false)
 const metronomeVolume = ref(0.55)
+const playbackSpeed = ref(1)
 const scoreTracks = ref<{ index: number; name: string }[]>([])
 const selectedTrackIndex = ref(0)
 const activeFretboardNotes = ref<FretboardNote[]>([])
@@ -191,6 +192,11 @@ function clearFretboard() {
   positionQueueIndexes = new Map()
 }
 
+function updatePlaybackSpeed(value: number) {
+  playbackSpeed.value = Math.min(1.25, Math.max(0.5, value))
+  if (api) api.playbackSpeed = playbackSpeed.value
+}
+
 function applyMetronome() {
   if (!api) return
   api.metronomeVolume = metronomeEnabled.value ? metronomeVolume.value : 0
@@ -220,6 +226,7 @@ async function loadScore() {
   isPlaying.value = false
   error.value = ''
   loadProgress.value = 0
+  playbackSpeed.value = 1
   scoreTitle.value = ''
   scoreTracks.value = []
   clearFretboard()
@@ -247,6 +254,7 @@ async function loadScore() {
     }
 
     api = new alphaTab.AlphaTabApi(host.value, settings)
+    api.playbackSpeed = playbackSpeed.value
     api.playerReady.on(() => {
       if (!disposed) {
         playerReady.value = true
@@ -388,7 +396,16 @@ onBeforeUnmount(() => {
     <details class="score-options rounded-lg border border-[#e5ece5] bg-[#f8faf8]">
       <summary class="cursor-pointer px-3 py-2 text-xs font-semibold text-[#52685c]">Opciones de reproducción y pistas</summary>
       <div class="grid gap-3 border-t border-[#e5ece5] p-3 sm:grid-cols-2">
-        <div class="space-y-2">
+        <div class="space-y-3">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <label for="playback-speed" class="text-xs font-semibold text-[#52685c]">Velocidad de reproducción</label>
+              <span class="rounded-full bg-[#e8f2eb] px-2 py-1 text-xs font-bold tabular-nums text-[#36785e]">{{ playbackSpeed.toFixed(2).replace(/0$/, '') }}×</span>
+            </div>
+            <input id="playback-speed" class="w-full accent-[#43866a]" type="range" min="0.5" max="1.25" step="0.05" :value="playbackSpeed" :disabled="!playerReady" @input="updatePlaybackSpeed(Number(($event.target as HTMLInputElement).value))">
+            <div class="flex justify-between text-[10px] text-[#87938a]"><span>0.5× lento</span><span>1× normal</span><span>1.25×</span></div>
+          </div>
+          <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-[#64776b]">Metrónomo</span>
             <button class="secondary !px-3 !py-1.5 text-xs" :disabled="!playerReady" :aria-pressed="metronomeEnabled" @click="toggleMetronome">
