@@ -420,6 +420,7 @@ onBeforeUnmount(() => {
             <input type="checkbox" class="h-4 w-4 accent-[#43866a]" :checked="countInEnabled" :disabled="!playerReady" @change="toggleCountIn">
             Cuenta previa
           </label>
+          </div>
         </div>
         <div v-if="scoreTracks.length > 1" class="space-y-1">
           <label for="melody-track" class="text-xs font-semibold text-[#52685c]">Pista que sigue el mástil</label>
