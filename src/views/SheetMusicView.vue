@@ -10,6 +10,33 @@ const scores = ref<ScoreRecord[]>([])
 const error = ref('')
 const saving = ref(false)
 const openingId = ref<string | null>(null)
+interface BundledScore { file: string; title: string; url: string }
+const bundledScoreFiles = import.meta.glob('../assets/partituras/*.{xml,musicxml}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+const bundledScores = ref<BundledScore[]>(Object.entries(bundledScoreFiles).map(([path, url]) => {
+  const file = path.split('/').pop() || path
+  const title = file.replace(/\.(xml|musicxml)$/i, '').replace(/[-_]+/g, ' ')
+  return { file, title, url }
+}))
+
+async function openBundledScore(score: BundledScore) {
+  openingId.value = `bundled:${score.file}`
+  error.value = ''
+  try {
+    const response = await fetch(score.url)
+    if (!response.ok) throw new Error(`No se pudo cargar ${score.file}.`)
+    const blob = await response.blob()
+    file.value = new File([blob], score.file, { type: 'application/xml', lastModified: Date.now() })
+    activeScoreId.value = null
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'No se pudo abrir la partitura incluida.'
+  } finally {
+    openingId.value = null
+  }
+}
 
 async function refreshLibrary() {
   try {
@@ -88,7 +115,7 @@ onMounted(refreshLibrary)
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ 'has-score-player': !!file }">
     <div class="mb-6">
       <p class="eyebrow">Lectura y escucha musical</p>
       <h1 class="mt-1 text-3xl font-black">Mis partituras</h1>
@@ -114,8 +141,31 @@ onMounted(refreshLibrary)
 
     <section class="panel mt-5 p-5 sm:p-6">
       <div class="mb-4 flex items-center gap-2">
+        <FileMusic :size="19" class="text-[#43866a]" />
+        <h2 class="text-lg font-bold">Partituras incluidas</h2>
+        <span class="ml-auto rounded-full bg-[#edf3ed] px-2.5 py-1 text-xs font-semibold text-[#60766a]">{{ bundledScores.length }}</span>
+      </div>
+      <div v-if="bundledScores.length" class="divide-y divide-[#edf1ec]">
+        <div v-for="score in bundledScores" :key="score.file" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef4ef] text-[#43866a]"><FileMusic :size="19" /></span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-semibold text-[#34483c]">{{ score.title }}</p>
+            <p class="truncate text-xs text-[#87938a]">{{ score.file }}</p>
+          </div>
+          <button class="primary shrink-0" :disabled="openingId === `bundled:${score.file}`" @click="openBundledScore(score)">
+            {{ openingId === `bundled:${score.file}` ? 'Abriendo…' : 'Abrir' }}
+          </button>
+        </div>
+      </div>
+      <p v-else class="rounded-xl bg-[#f5f8f5] p-4 text-sm leading-6 text-[#788780]">
+        Todavía no hay partituras de ejemplo. Añade archivos XML o MusicXML en src/assets/partituras/; aparecerán aquí automáticamente después del despliegue.
+      </p>
+    </section>
+
+    <section class="panel mt-5 p-5 sm:p-6">
+      <div class="mb-4 flex items-center gap-2">
         <Library :size="19" class="text-[#43866a]" />
-        <h2 class="text-lg font-bold">Biblioteca</h2>
+        <h2 class="text-lg font-bold">Mi biblioteca</h2>
         <span class="ml-auto rounded-full bg-[#edf3ed] px-2.5 py-1 text-xs font-semibold text-[#60766a]">{{ scores.length }}</span>
       </div>
       <div v-if="scores.length" class="divide-y divide-[#edf1ec]">
@@ -151,3 +201,14 @@ onMounted(refreshLibrary)
     </p>
   </div>
 </template>
+
+<style scoped>
+.page.has-score-player {
+  padding-bottom: calc(176px + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .page.has-score-player {
+    padding-bottom: 120px;
+  }
+}
+</style>
