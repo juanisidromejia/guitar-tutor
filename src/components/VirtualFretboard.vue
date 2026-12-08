@@ -12,12 +12,12 @@ interface FretboardNote {
 
 const props = defineProps<{ notes: FretboardNote[] }>()
 const strings = [
-  { number: 6, name: 'Mi grave' },
-  { number: 5, name: 'La' },
-  { number: 4, name: 'Re' },
-  { number: 3, name: 'Sol' },
-  { number: 2, name: 'Si' },
   { number: 1, name: 'Mi agudo' },
+  { number: 2, name: 'Si' },
+  { number: 3, name: 'Sol' },
+  { number: 4, name: 'Re' },
+  { number: 5, name: 'La' },
+  { number: 6, name: 'Mi grave' },
 ]
 const fretCount = 12
 const startFret = ref(1)
@@ -43,7 +43,7 @@ const fretX = (fret: number) => {
   return 76 + (628 * localFret / fretCount)
 }
 const noteX = (fret: number) => fret === 0 ? 66 : (fretX(fret - 1) + fretX(fret)) / 2
-const stringY = (string: number) => 34 + ((6 - string) / 5) * 200
+const stringY = (string: number) => 34 + ((string - 1) / 5) * 200
 const activeOpen = (string: number) => props.notes.some(note => note.string === string && note.fret === 0)
 const activeFretted = (string: number, fret: number) => props.notes.filter(note => note.string === string && note.fret === fret)
 const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index) => startFret.value + index))
@@ -59,7 +59,7 @@ const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index)
       <span class="rounded-full bg-[#e8f2eb] px-2 py-1 text-[10px] font-semibold text-[#36785e]">Sigue la melodía</span>
     </div>
     <div class="w-full overflow-hidden">
-      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra, sexta cuerda arriba y primera abajo" class="block w-full min-w-0 h-auto">
+      <svg viewBox="0 0 740 268" role="img" aria-label="Mástil de guitarra, primera cuerda arriba y sexta abajo" class="block w-full min-w-0 h-auto">
         <rect x="62" y="18" width="650" height="232" rx="12" fill="#e9d8b8" />
         <rect x="62" y="18" width="14" height="232" rx="3" fill="#d7c29c" />
         <g v-for="fret in visibleFrets" :key="'fret-' + fret">
@@ -81,6 +81,6 @@ const visibleFrets = computed(() => Array.from({ length: fretCount }, (_, index)
         <text x="78" y="262" font-size="10" fill="#78816f">{{ startFret === 1 ? 'Cejuela' : 'Vista desplazada' }}</text>
       </svg>
     </div>
-    <p class="mt-1 px-1 text-[10px] text-[#87938a]">6.ª cuerda (Mi grave) arriba · 1.ª cuerda (Mi agudo) abajo</p>
+    <p class="mt-1 px-1 text-[10px] text-[#87938a]">1.ª cuerda (Mi agudo) arriba · 6.ª cuerda (Mi grave) abajo</p>
   </section>
 </template>
