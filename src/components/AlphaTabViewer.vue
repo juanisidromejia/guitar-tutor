@@ -464,6 +464,15 @@ onBeforeUnmount(() => {
     </div>
 
     <nav class="playback-dock" aria-label="Controles de reproducción">
+      <label class="dock-speed-wrap" aria-label="Velocidad">
+        <span>Vel.</span>
+        <select class="dock-speed" :value="playbackSpeed" :disabled="!playerReady" aria-label="Velocidad de reproducción" @change="updatePlaybackSpeed(Number(($event.target as HTMLSelectElement).value))">
+          <option value="0.5">0.5×</option>
+          <option value="0.75">0.75×</option>
+          <option value="1">1×</option>
+          <option value="1.25">1.25×</option>
+        </select>
+      </label>
       <button class="dock-button" type="button" :disabled="!playerReady || currentBar <= 1" aria-label="Compás anterior" @click="seekBar(-1)">
         <ChevronLeft :size="20" /><span>Anterior</span>
       </button>
@@ -524,6 +533,26 @@ details summary {
   box-shadow: 0 -5px 20px rgb(30 55 38 / 10%);
   backdrop-filter: blur(12px);
 }
+ .dock-speed-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: #718176;
+  font-size: 9px;
+  font-weight: 600;
+}
+.dock-speed {
+  width: 58px;
+  border: 1px solid #dce8df;
+  border-radius: 8px;
+  background: white;
+  padding: 4px 2px;
+  color: #40564a;
+  font-size: 11px;
+  text-align: center;
+}
+.dock-speed:disabled { opacity: .4; }
 .dock-button,
 .dock-stop {
   display: flex;
