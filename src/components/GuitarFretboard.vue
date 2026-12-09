@@ -46,13 +46,16 @@ const visibleFrets = computed(() =>
 )
 
 const stringY = (index: number) => 35 + index * 35
-const fretCenterX = (fret: number) =>
-  fret === 0 ? 38 : 94 + (fret - Math.max(props.startFret, 1)) * 112
+const separateOpenStringColumn = computed(() => !legacyOpenStringView.value)
+const fretCenterX = (fret: number) => {
+  if (fret === 0) return separateOpenStringColumn.value ? 94 : 38
+  return 94 + (fret - Math.max(props.startFret, 1)) * 112
+    + (separateOpenStringColumn.value ? 112 : 0)
+}
 const fretWireX = (fret: number) => fretCenterX(fret) + 56
-// El área de aire ocupa la franja inmediata a la cejilla.
-// El primer traste comienza después de ella, sin solapamiento.
-const fretHitboxX = (fret: number) => fret === 0 ? 20 : fret === 1 ? 76 : fretCenterX(fret) - 55
-const fretHitboxWidth = (fret: number) => fret === 0 ? 56 : fret === 1 ? 73 : 110
+// Aire y cada traste ocupan exactamente una columna de 112 unidades.
+const fretHitboxX = (fret: number) => fret === 0 ? 38 : fretCenterX(fret) - 56
+const fretHitboxWidth = (_fret: number) => 112
 const stringWidth = (string: number) => string === 1 || string === 6 ? 2.8 : 1.6
 const markerFrets = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]
 
@@ -85,13 +88,12 @@ const selectedLabel = computed(() => {
     </p>
     <template v-else>
       <svg
-        viewBox="0 0 650 250"
-        class="mx-auto block w-full min-w-[310px] max-w-[620px]"
+        viewBox="0 0 760 250"
+        class="mx-auto block w-full min-w-[360px] max-w-[740px]"
         role="img"
         :aria-label="`Diapasón interactivo: cuerda al aire y trastes ${startFret} a ${endFret}`"
       >
-        <rect x="27" y="17" width="594" height="207" rx="12" fill="#f5ead8" />
-        <rect x="27" y="17" width="49" height="207" rx="3" fill="#ead9bd" />
+        <rect x="27" y="17" width="706" height="207" rx="12" fill="#f5ead8" />
         <rect x="27" y="17" width="12" height="207" rx="3" fill="#8a6748" />
 
         <g stroke="#b99b76" stroke-width="2">
@@ -108,7 +110,7 @@ const selectedLabel = computed(() => {
 
         <g v-for="(string, index) in strings" :key="string">
           <path
-            :d="`M 27 ${stringY(index)} H 621`"
+            :d="`M 27 ${stringY(index)} H 733`"
             stroke="#a6a69c"
             :stroke-width="stringWidth(string)"
           />
