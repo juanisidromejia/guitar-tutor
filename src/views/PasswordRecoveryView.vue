@@ -12,6 +12,7 @@ const ready = ref(false)
 const message = ref('')
 const error = ref('')
 let authSubscription: { unsubscribe: () => void } | undefined
+const RECOVERY_PENDING_KEY = 'guitar-tutor-password-recovery-pending'
 
 const passwordsMatch = computed(() => password.value === confirmation.value)
 
@@ -33,12 +34,25 @@ async function savePassword() {
     if (updateError) throw updateError
     password.value = ''
     confirmation.value = ''
+    sessionStorage.removeItem(RECOVERY_PENDING_KEY)
     message.value = 'Contraseña actualizada. Ya puedes entrar al panel docente.'
     window.setTimeout(() => router.replace('/panel-docente'), 1600)
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'No se pudo actualizar la contraseña. Solicita un enlace nuevo.'
   } finally {
     busy.value = false
+  }
+}
+
+async function returnToLogin() {
+  busy.value = true
+  try {
+    sessionStorage.removeItem(RECOVERY_PENDING_KEY)
+    await requireSupabase().auth.signOut()
+  } finally {
+    ready.value = false
+    busy.value = false
+    await router.replace('/panel-docente')
   }
 }
 
@@ -49,12 +63,14 @@ onMounted(async () => {
   }
 
   const db = requireSupabase()
-  const { data } = await db.auth.getSession()
-  ready.value = Boolean(data.session)
-
+  // Only the PASSWORD_RECOVERY event emitted after validating the email link
+  // may unlock this form. A pre-existing login session is not sufficient.
   const { data: listener } = db.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY' || session) ready.value = true
-    if (!session && event === 'SIGNED_OUT') ready.value = false
+    if (event === 'PASSWORD_RECOVERY' && session) {
+      sessionStorage.setItem(RECOVERY_PENDING_KEY, 'true')
+      ready.value = true
+    }
+    if (event === 'SIGNED_OUT') ready.value = false
   })
   authSubscription = listener.subscription
 })
@@ -65,7 +81,7 @@ onUnmounted(() => authSubscription?.unsubscribe())
 <template>
   <div class="page">
     <div class="mb-6 flex items-center gap-3">
-      <RouterLink to="/panel-docente" class="secondary" aria-label="Volver al acceso docente"><ArrowLeft :size="17" /></RouterLink>
+      <button type="button" class="secondary" aria-label="Volver al acceso docente" :disabled="busy" @click="returnToLogin"><ArrowLeft :size="17" /></button>
       <div>
         <p class="eyebrow">Cuenta docente</p>
         <h1 class="text-2xl font-black sm:text-3xl">Recuperar contraseña</h1>
@@ -92,7 +108,7 @@ onUnmounted(() => authSubscription?.unsubscribe())
 
       <p v-if="message" class="mt-4 rounded-xl bg-[#edf6ef] p-3 text-sm text-[#28684f]" aria-live="polite">{{ message }}</p>
       <p v-if="error" class="mt-4 rounded-xl bg-[#fff1ef] p-3 text-sm text-[#9b3e32]" role="alert">{{ error }}</p>
-      <RouterLink to="/panel-docente" class="mt-5 inline-block text-sm font-bold text-[#26745a] underline">Volver al acceso docente</RouterLink>
+      <button type="button" class="mt-5 inline-block text-sm font-bold text-[#26745a] underline disabled:opacity-50" :disabled="busy" @click="returnToLogin">Volver al acceso docente</button>
     </section>
   </div>
 </template>
