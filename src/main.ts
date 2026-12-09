@@ -11,6 +11,7 @@ import PhrasePractice from './views/PhrasePracticeView.vue'
 import RhythmReading from './views/RhythmReadingView.vue'
 import Assessment from './views/AssessmentView.vue'
 import Sessions from './views/SessionsView.vue'
+import PasswordRecovery from './views/PasswordRecoveryView.vue'
 import JoinSession from './views/JoinSessionView.vue'
 import AdventureGame from './views/AdventureGameView.vue'
 
@@ -25,7 +26,9 @@ const router = createRouter({
     { path: '/lectura-ritmica', component: RhythmReading },
     { path: '/evaluacion', component: Assessment },
     { path: '/del-papel-a-la-guitarra', component: PhrasePractice },
-    { path: '/docente/sesiones', component: Sessions },
+    { path: '/panel-docente', component: Sessions },
+    { path: '/recuperar-contrasena', component: PasswordRecovery },
+    { path: '/docente/sesiones', redirect: '/panel-docente' },
     { path: '/unirse', component: JoinSession },
     { path: '/sesion/:code', component: JoinSession },
     { path: '/aventura', component: AdventureGame },
