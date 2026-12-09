@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Copy, LogOut, Plus, Users } from 'lucide-vue-next'
 import { isSupabaseConfigured, requireSupabase } from '../services/supabase'
 type Difficulty='beginner'|'intermediate'|'advanced'|'mixed'
@@ -8,6 +8,7 @@ type SessionRow={id:string;code:string;title:string;mode:'self_paced'|'live';sta
 type AnswerDetail={position:number;prompt:string;selected_answer:string;correct_answer:string;explanation:string;is_correct:boolean}
 type Participant={id:string;nickname:string;score:number;joined_at:string;finished_at:string|null;finish_rank?:number|null;correct:number;incorrect:number;answers:AnswerDetail[];room_index?:number;errors?:number;eliminated?:boolean}
 const route=useRoute()
+const router=useRouter()
 const AUTHORIZED_TEACHER_EMAIL='juanisidromejia@gmail.com'
 const email=ref(''),password=ref(''),loggedIn=ref(false),busy=ref(false),message=ref('')
 const sessions=ref<SessionRow[]>([]),selectedSession=ref<SessionRow|null>(null),participants=ref<Participant[]>([]),participantCounts=ref<Record<string,number>>({})
