@@ -90,7 +90,7 @@ function restart() {
         <h3 class="text-sm font-extrabold">Pulsa la nota de llegada en el diapasón</h3>
         <span class="text-[10px] text-[#829087]">Cuerda 1 · Trastes 0–5</span>
       </div>
-      <GuitarFretboard :start-fret="0" :end-fret="5" :selected="selected" :completed-positions="[]" @select="choose"/>
+      <GuitarFretboard :start-fret="0" :end-fret="5" :selected="selected" :completed-positions="[{ string: current.string, fret: current.fromFret }]" @select="choose"/>
     </div>
 
     <div v-if="feedback === 'wrong'" class="mt-3 flex items-start gap-2 rounded-xl bg-[#fff1e9] p-3 text-[#a14f2d]">
