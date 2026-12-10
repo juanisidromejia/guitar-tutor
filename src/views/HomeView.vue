@@ -9,14 +9,15 @@ const modules = [
   { id: '03', title: 'Notas en el pentagrama', description: 'Lee notas en clave de sol y localízalas en la guitarra.', tag: 'Lectura musical', to: '/notas-pentagrama', progressId: 3 },
   { id: '04', title: 'Lectura rítmica', description: 'Comprende el pulso, las figuras, los silencios y los primeros patrones rítmicos.', tag: 'Ritmo y lectura', to: '/lectura-ritmica' },
   { id: '05', title: 'Del papel a la guitarra', description: 'Lee pequeñas frases musicales y tócalas en el instrumento.', tag: 'Lectura e interpretación', to: '/del-papel-a-la-guitarra', progressId: 4 },
-  { id: '06', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
+  { id: '06', title: 'Aprende intervalos', description: 'Comprende tonos y semitonos, escúchalos y encuéntralos en el mástil.', tag: 'Aprendizaje musical · Principiante', to: '/aprendizaje/intervalos', progressId: 5 },
+  { id: '07', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
 ]
 </script>
 <template>
   <div class="page">
     <section class="relative overflow-hidden rounded-[28px] bg-[#173f36] px-6 py-9 text-white sm:px-10 sm:py-12"><div class="relative z-10 max-w-[590px]"><p class="text-xs font-extrabold uppercase tracking-[.18em] text-[#a6d6bf]">Tu aventura musical comienza aquí</p><h1 class="mt-3 text-4xl font-black leading-tight sm:text-5xl">Aprende guitarra.<br><span class="text-[#9dd9b7]">Lee música.</span></h1><p class="mt-4 max-w-[470px] text-[15px] leading-7 text-[#d3e3da]">Conoce tu instrumento, descubre las notas y aprende a transformar la lectura musical en interpretación.</p><RouterLink to="/fundamentos" class="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#b6e5c7] px-5 py-3 font-extrabold text-[#174638]">Comenzar a aprender <ArrowRight :size="18"/></RouterLink></div><Music2 class="pointer-events-none absolute bottom-5 right-12 hidden text-[#9dd9b7]/20 sm:block" :size="170" :stroke-width="1"/></section>
     <section class="mt-7 grid gap-4 sm:grid-cols-3">
-      <div class="panel p-5"><p class="text-xs font-bold uppercase text-[#829087]">Lecciones completadas</p><p class="mt-2 text-3xl font-black">{{data.completed.length}}<span class="ml-1 text-sm text-[#89958e]">/ 4</span></p><div class="mt-3 h-2 overflow-hidden rounded-full bg-[#edf1ec]"><div class="h-full rounded-full bg-[#4c9c7c]" :style="{width:data.completed.length/4*100+'%'}"/></div></div>
+      <div class="panel p-5"><p class="text-xs font-bold uppercase text-[#829087]">Lecciones completadas</p><p class="mt-2 text-3xl font-black">{{Math.min(data.completed.length, 5)}}<span class="ml-1 text-sm text-[#89958e]">/ 5</span></p><div class="mt-3 h-2 overflow-hidden rounded-full bg-[#edf1ec]"><div class="h-full rounded-full bg-[#4c9c7c]" :style="{width:Math.min(data.completed.length, 5)/5*100+'%'}"/></div></div>
       <div class="panel p-5"><p class="text-xs font-bold uppercase text-[#829087]">Precisión</p><p class="mt-2 text-3xl font-black">{{accuracy}}%</p><p class="mt-2 text-xs text-[#89958e]">En tus ejercicios evaluados</p></div>
       <div class="panel flex items-center gap-3 p-5"><span class="grid h-11 w-11 place-items-center rounded-2xl bg-[#edf5ee] text-[#34795d]"><Sparkles/></span><div><p class="font-extrabold">¡Sigue avanzando!</p><p class="mt-1 text-xs text-[#829087]">Un poco de práctica cada día.</p></div></div>
     </section>
