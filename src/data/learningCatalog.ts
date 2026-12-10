@@ -62,7 +62,7 @@ export const INTERVAL_QUESTION_BANK: PedagogicalQuestion[] = [
     options: ['Uno', 'Dos', 'Tres', 'Cuatro'],
     correct: 'Dos',
     explanation: 'Un tono equivale a dos semitonos; en una misma cuerda, son dos trastes de diferencia.',
-    formats: ['lesson', 'assessment', 'adventure'],
+    formats: ['lesson', 'self-practice'],
   },
   {
     id: 'interval-e-f',
@@ -72,7 +72,7 @@ export const INTERVAL_QUESTION_BANK: PedagogicalQuestion[] = [
     options: ['Fa', 'Fa♯', 'Sol', 'La'],
     correct: 'Fa',
     explanation: 'Mi al aire es la referencia; el primer traste produce Fa, un semitono más arriba.',
-    formats: ['lesson', 'assessment', 'adventure'],
+    formats: ['lesson', 'self-practice'],
   },
   {
     id: 'interval-f-g',
@@ -82,7 +82,7 @@ export const INTERVAL_QUESTION_BANK: PedagogicalQuestion[] = [
     options: ['Un semitono', 'Un tono', 'Una tercera menor', 'Una cuarta justa'],
     correct: 'Un tono',
     explanation: 'Fa–Fa♯ y Fa♯–Sol son dos semitonos consecutivos; juntos forman un tono.',
-    formats: ['lesson', 'assessment', 'adventure'],
+    formats: ['lesson', 'self-practice'],
   },
   {
     id: 'interval-two-frets',
@@ -92,6 +92,6 @@ export const INTERVAL_QUESTION_BANK: PedagogicalQuestion[] = [
     options: ['Un semitono', 'Un tono', 'Una quinta', 'Una octava'],
     correct: 'Un tono',
     explanation: 'Cada traste sube un semitono. Dos trastes equivalen a dos semitonos, es decir, un tono.',
-    formats: ['lesson', 'assessment', 'adventure'],
+    formats: ['lesson', 'self-practice'],
   },
 ]
