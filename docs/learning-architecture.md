@@ -119,3 +119,29 @@ La primera lección conserva la exploración auditiva de las seis cuerdas al air
 - La lección se marca completada después de explorar las seis cuerdas y las cuatro posiciones de la primera cuerda.
 
 La siguiente ampliación pedagógica será una secuencia guiada de notas naturales en primera posición, antes de introducir sostenidos, bemoles y enarmonía. El módulo de identificación de notas en el diapasón permanece separado como práctica configurable por nivel y región.
+
+
+## Catálogo pedagógico inicial y unidad de intervalos
+
+La primera implementación del catálogo común está en `src/data/learningCatalog.ts`:
+
+- `LEARNING_UNITS` declara identificador, título, área, nivel, descripción, prerrequisitos y objetivos.
+- `INTERVAL_QUESTION_BANK` agrupa preguntas por tema y nivel, con explicación y formatos de práctica permitidos.
+- Las preguntas de práctica local pueden incluir su clave de respuesta en el cliente. No se deben reutilizar directamente en evaluaciones supervisadas ni en Catacumbas: sus respuestas deben permanecer en Supabase y exponerse mediante RPC que valide la respuesta en el servidor.
+
+La unidad `intervals-semitone-tone` inicia el área de armonía en nivel principiante:
+
+1. Comprensión de semitono y tono.
+2. Comparación auditiva de nota de partida y llegada.
+3. Localización de la nota de llegada en el diapasón.
+4. Cuatro retos iniciales sobre la primera cuerda, incluyendo Mi–Fa y Fa–Sol.
+5. Ampliación teórica con la tabla y el cuestionario de intervalos simples ya implementados en `StaffIntervals.vue`.
+
+La vista se publica bajo `/aprendizaje/intervalos` y se incorpora a la ruta principal de aprendizaje. La finalización usa el almacenamiento local existente (`useProgress`), sin crear perfiles de estudiantes ni guardar progreso pedagógico en Supabase.
+
+### Siguiente integración del catálogo
+
+- Tras validar esta unidad, ampliar el banco por tema y nivel.
+- Preparar una migración/semilla de preguntas para Supabase a partir de contenidos revisados, sin enviar claves de respuesta al cliente.
+- Adaptar la creación de partidas de Catacumbas para seleccionar preguntas por tema y nivel desde el banco servidor.
+- Adaptar las pruebas para consumir el mismo catálogo conceptual, manteniendo separadas las claves privadas y los mecanismos de calificación.
