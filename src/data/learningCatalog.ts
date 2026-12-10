@@ -8,7 +8,7 @@ export type PedagogicalQuestion = {
   options: string[]
   correct: string
   explanation: string
-  formats: ('lesson' | 'assessment' | 'adventure')[]
+  formats: ('lesson' | 'self-practice')[]
 }
 
 export type LearningUnit = {
@@ -52,7 +52,7 @@ export const INTERVAL_QUESTION_BANK: PedagogicalQuestion[] = [
     options: ['Un semitono', 'Un tono', 'Una tercera', 'Una octava'],
     correct: 'Un semitono',
     explanation: 'Cada traste consecutivo aumenta la altura un semitono.',
-    formats: ['lesson', 'assessment', 'adventure'],
+    formats: ['lesson', 'self-practice'],
   },
   {
     id: 'interval-tone-definition',
