@@ -53,7 +53,7 @@ export async function sendAdventureHeartbeat(gameId:string) {
   const {error}=await db().rpc('adventure_heartbeat',{p_game_id:gameId})
   if(error) throw error
 }
-export async function teacherAction(gameId:string,action:string,payload:Record<string,unknown>={}) {
+export async function kickAdventurePlayer(gameId:string,playerId:string) {\n  const {data,error}=await db().rpc('kick_adventure_player',{p_game_id:gameId,p_player_id:playerId})\n  if(error) throw error\n  return data as {success:boolean;already_kicked?:boolean}\n}\nexport async function teacherAction(gameId:string,action:string,payload:Record<string,unknown>={}) {
   const {data,error}=await db().rpc('adventure_teacher_action',{p_game_id:gameId,p_action:action,p_payload:payload})
   if(error) throw error
   return data
@@ -69,7 +69,7 @@ export async function loadAdventureEnemies(gameId:string) {
   return (data??[]) as AdventureEnemy[]
 }
 export async function loadAdventurePlayers(gameId:string) {
-  const {data,error}=await db().from('adventure_players').select('id,nickname,room_index,errors,eliminated,finished_at,finish_rank,score,last_seen_at').eq('game_id',gameId).order('joined_at')
+  const {data,error}=await db().from('adventure_players').select('id,nickname,room_index,errors,eliminated,kicked_at,finished_at,finish_rank,score,last_seen_at').eq('game_id',gameId).order('joined_at')
   if(error) throw error
   return (data??[]) as AdventurePlayer[]
 }
