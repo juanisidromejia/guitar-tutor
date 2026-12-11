@@ -53,7 +53,12 @@ export async function sendAdventureHeartbeat(gameId:string) {
   const {error}=await db().rpc('adventure_heartbeat',{p_game_id:gameId})
   if(error) throw error
 }
-export async function kickAdventurePlayer(gameId:string,playerId:string) {\n  const {data,error}=await db().rpc('kick_adventure_player',{p_game_id:gameId,p_player_id:playerId})\n  if(error) throw error\n  return data as {success:boolean;already_kicked?:boolean}\n}\nexport async function teacherAction(gameId:string,action:string,payload:Record<string,unknown>={}) {
+export async function kickAdventurePlayer(gameId:string,playerId:string) {
+  const {data,error}=await db().rpc('kick_adventure_player',{p_game_id:gameId,p_player_id:playerId})
+  if(error) throw error
+  return data as {success:boolean;already_kicked?:boolean}
+}
+export async function teacherAction(gameId:string,action:string,payload:Record<string,unknown>={}) {
   const {data,error}=await db().rpc('adventure_teacher_action',{p_game_id:gameId,p_action:action,p_payload:payload})
   if(error) throw error
   return data
