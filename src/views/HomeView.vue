@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ArrowRight, CheckCircle2, Music2, Sparkles, Users } from 'lucide-vue-next'
+import { ArrowRight, CheckCircle2, Music2, Sparkles, Users, RotateCcw } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
 import { useProgress } from '../composables/useProgress'
-const { data, accuracy } = useProgress()
+const { data, accuracy, reset } = useProgress()
+function resetProgress() {
+  const confirmed = window.confirm('¿Quieres borrar todos tus avances y estadísticas guardados en este navegador? Esta acción no se puede deshacer.')
+  if (confirmed) reset()
+}
 const modules = [
   { id: '01', title: 'Las seis cuerdas', description: 'Explora las cuerdas al aire, sus sonidos, octavas y escritura en el pentagrama.', tag: 'Fundamentos', to: '/fundamentos', progressId: 1 },
   { id: '02', title: 'Notas en el diapasón', description: 'Encuentra notas en distintas cuerdas y posiciones del mástil.', tag: 'Orientación en el instrumento', to: '/practicar', progressId: 2 },
@@ -20,6 +24,7 @@ const modules = [
       <div class="panel p-5"><p class="text-xs font-bold uppercase text-[#829087]">Precisión</p><p class="mt-2 text-3xl font-black">{{accuracy}}%</p><p class="mt-2 text-xs text-[#89958e]">En tus ejercicios evaluados</p></div>
       <div class="panel flex items-center gap-3 p-5"><span class="grid h-11 w-11 place-items-center rounded-2xl bg-[#edf5ee] text-[#34795d]"><Sparkles/></span><div><p class="font-extrabold">¡Sigue avanzando!</p><p class="mt-1 text-xs text-[#829087]">Un poco de práctica cada día.</p></div></div>
     </section>
+    <section class="panel mt-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p class="font-extrabold">¿Quieres comenzar de nuevo?</p><p class="mt-1 text-xs text-[#718078]">Borra las lecciones completadas y las estadísticas guardadas en este navegador. No afecta a las partidas ni a otros estudiantes.</p></div><button class="secondary self-start sm:self-center" @click="resetProgress"><RotateCcw :size="16"/> Reiniciar mi progreso</button></section>
     <section class="mt-9"><div class="mb-4"><p class="eyebrow">Tu camino musical</p><h2 class="mt-1 text-2xl font-black">Ruta de aprendizaje</h2></div><div class="grid gap-3 sm:grid-cols-2">
       <RouterLink v-for="module in modules" :key="module.id" :to="module.to" class="panel group flex gap-4 p-4 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176b5b] sm:p-5"><span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#edf4ee] text-base font-black text-[#39765c]">{{module.id}}</span><div class="min-w-0 flex-1"><div class="flex items-center gap-2"><h3 class="font-extrabold">{{module.title}}</h3><CheckCircle2 v-if="module.progressId && data.completed.includes(module.progressId)" class="shrink-0 text-[#4c9c7c]" :size="16"/></div><p class="mt-1 text-sm leading-5 text-[#7b8981]">{{module.description}}</p><span class="mt-3 inline-block text-[10px] font-bold uppercase tracking-wider text-[#5b8b73]">{{module.tag}}</span></div></RouterLink>
     </div></section>

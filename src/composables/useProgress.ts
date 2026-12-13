@@ -44,5 +44,11 @@ export function useProgress() {
     if (!data.value.completed.includes(id)) data.value.completed.push(id)
   }
 
-  return { data, accuracy, record, complete }
+  function reset() {
+    data.value = { completed: [], correct: 0, attempts: 0 }
+    localStorage.removeItem(previousKey)
+    localStorage.setItem(key, JSON.stringify(data.value))
+  }
+
+  return { data, accuracy, record, complete, reset }
 }
