@@ -137,7 +137,8 @@ function downloadMusicXml(){
   if(!board.value||!notes.value.length){error.value='La pizarra todavía no tiene notas para exportar.';return}
   const current=board.value
   const staffCount=current.staff_type==='grand'?2:1
-  const maxBeat=Math.max(...notes.value.map(n=>n.slot+({whole:4,half:2,quarter:1}[n.duration])))
+  const globalSlot=(n:BoardNote)=>n.system_index*17+n.slot
+  const maxBeat=Math.max(...notes.value.map(n=>globalSlot(n)+({whole:4,half:2,quarter:1}[n.duration])))
   const measureCount=Math.max(1,Math.ceil(maxBeat/4))
   const tracks=Array.from({length:staffCount},(_,staff)=>current.layers.map(layer=>({staff,layer}))).flat()
   const divisions=4
@@ -150,7 +151,7 @@ function downloadMusicXml(){
     return {letter:letters[((absolute%7)+7)%7],octave}
   }
   const noteXml=(note:BoardNote,staff:number,voice:number,measureStart:number)=>{
-    const local=note.slot-measureStart
+    const local=note.system_index*17+note.slot-measureStart
     const beats=Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-local)
     const p=pitch(note.step,staff)
     const type=note.duration==='whole'?'whole':note.duration==='half'?'half':'quarter'
@@ -161,10 +162,10 @@ function downloadMusicXml(){
     let body=mi===0?`<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>${staffCount}</staves>${Array.from({length:staffCount},(_,s)=>current.staff_type==='bass'&&staffCount===1?'<clef><sign>F</sign><line>4</line></clef>':current.staff_type==='grand'&&s===1?'<clef number="2"><sign>F</sign><line>4</line></clef>':'<clef'+(staffCount===2?' number="1"':'')+'><sign>G</sign><line>2</line></clef>').join('')}</attributes>`:''
     tracks.forEach((track,ti)=>{
       const voice=track.staff*2+track.layer.id
-      const events=notes.value.filter(n=>n.staff_index===track.staff&&n.layer_id===track.layer.id&&n.slot>=start&&n.slot<start+4).sort((a,b)=>a.slot-b.slot)
+      const events=notes.value.filter(n=>n.staff_index===track.staff&&n.layer_id===track.layer.id&&globalSlot(n)>=start&&globalSlot(n)<start+4).sort((a,b)=>a.slot-b.slot)
       let cursor=0
       for(const note of events){
-        const onset=note.slot-start
+        const onset=globalSlot(note)-start
         if(onset>cursor)body+=`<note><rest/><duration>${(onset-cursor)*divisions}</duration><voice>${voice}</voice><type>${onset-cursor>=4?'whole':onset-cursor>=2?'half':'quarter'}</type><staff>${track.staff+1}</staff></note>`
         else if(onset<cursor)body+=`<backup><duration>${(cursor-onset)*divisions}</duration></backup>`
         body+=noteXml(note,track.staff,voice,start)
