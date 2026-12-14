@@ -56,7 +56,7 @@ export default async function handler(req:Req,res:Res){
       const user=await teacher(req),body=req.body
       const title=typeof body.title==='string'?body.title.trim().slice(0,80):''
       const staffType=body.staffType,systemCount=Number(body.systemCount),layers=body.layers
-      if(!title||!['treble','bass','grand'].includes(staffType)||!Number.isInteger(systemCount)||systemCount<1||systemCount>4||!Array.isArray(layers)||layers.length<1||layers.length>2){fail(res,400,'La configuración de la pizarra no es válida.');return}
+      if(!title||!['treble','bass','grand'].includes(staffType)||!Number.isInteger(systemCount)||systemCount<1||systemCount>4||!Array.isArray(layers)||layers.length<1||layers.length>2||layers.some((layer:any,index:number)=>layer?.id!==index+1||typeof layer.name!=='string'||typeof layer.color!=='string')){fail(res,400,'La configuración de la pizarra no es válida.');return}
       const code=randomBytes(5).toString('hex').slice(0,6).toUpperCase()
       const {data:board,error}=await client.from('collab_music_boards').insert({code,owner_id:user.id,title,staff_type:staffType,system_count:systemCount,layers}).select('*').single()
       if(error)throw error
@@ -71,8 +71,11 @@ export default async function handler(req:Req,res:Res){
     if(action==='join'){
       const code=typeof req.body.code==='string'?req.body.code.trim().toUpperCase():'',nickname=cleanNickname(req.body.nickname)
       if(!/^[A-Z0-9]{6}$/.test(code)||nickname.length<1){fail(res,400,'Comprueba el código y escribe un nickname de 1 a 24 caracteres.');return}
-      const {data:board,error}=await client.from('collab_music_boards').select('*').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle()
+      const {data:board,error}=await client.from('collab_music_boards').select('*').eq('code',code).eq('status','active').gt('expires_at',new Date().toISOString()).maybeSingle()
       if(error)throw error;if(!board){fail(res,404,'No existe una pizarra activa con ese código.');return}
+      const {count:guestCount,error:countError}=await client.from('collab_music_board_participants').select('id',{count:'exact',head:true}).eq('board_id',board.id).eq('role','student')
+      if(countError)throw countError
+      if((guestCount??0)>=40){fail(res,409,'La pizarra alcanzó el límite de 40 estudiantes.');return}
       const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname,role:'student',token_hash:'pending'}).select('id').single()
       if(personError)throw personError
       const studentCredential=sign({boardId:board.id,participantId:person.id,role:'student',exp:Date.now()+8*60*60*1000})
