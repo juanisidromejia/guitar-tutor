@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Copy, Music2, Users, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, Copy, Download, Music2, Users, Trash2 } from 'lucide-vue-next'
 import { isSupabaseConfigured, requireSupabase, getMusicBoardSupabase } from '../services/supabase'
 
 type Layer = { id: number; name: string; color: string }
@@ -131,6 +131,61 @@ async function deleteNote(note:BoardNote){
   const {error:e}=await (activeDb??requireSupabase()).from('music_board_notes').delete().eq('id',note.id)
   if(e)error.value=e.message
 }
+function xmlEscape(value:string){return value.replace(/[<>&"']/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[ch]??ch))}
+
+function downloadMusicXml(){
+  if(!board.value||!notes.value.length){error.value='La pizarra todavía no tiene notas para exportar.';return}
+  const current=board.value
+  const staffCount=current.staff_type==='grand'?2:1
+  const maxBeat=Math.max(...notes.value.map(n=>n.slot+({whole:4,half:2,quarter:1}[n.duration])))
+  const measureCount=Math.max(1,Math.ceil(maxBeat/4))
+  const tracks=Array.from({length:staffCount},(_,staff)=>current.layers.map(layer=>({staff,layer}))).flat()
+  const divisions=4
+  const durationValue=(d:BoardNote['duration'])=>({whole:16,half:8,quarter:4}[d])
+  const pitch=(step:number,staff:number)=>{
+    const base=current.staff_type==='bass'?{letter:4,octave:2}:{letter:2,octave:4}
+    const letters=['C','D','E','F','G','A','B']
+    const absolute=base.letter+step
+    const octave=base.octave+Math.floor(absolute/7)
+    return {letter:letters[((absolute%7)+7)%7],octave}
+  }
+  const noteXml=(note:BoardNote,staff:number,voice:number,measureStart:number)=>{
+    const local=note.slot-measureStart
+    const beats=Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-local)
+    const p=pitch(note.step,staff)
+    const type=note.duration==='whole'?'whole':note.duration==='half'?'half':'quarter'
+    return `<note><pitch><step>${p.letter}</step><octave>${p.octave}</octave></pitch><duration>${beats*divisions}</duration><voice>${voice}</voice><type>${type}</type><staff>${staff+1}</staff></note>`
+  }
+  const measures=Array.from({length:measureCount},(_,mi)=>{
+    const start=mi*4
+    let body=mi===0?`<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>${staffCount}</staves>${Array.from({length:staffCount},(_,s)=>current.staff_type==='bass'&&staffCount===1?'<clef><sign>F</sign><line>4</line></clef>':current.staff_type==='grand'&&s===1?'<clef number="2"><sign>F</sign><line>4</line></clef>':'<clef'+(staffCount===2?' number="1"':'')+'><sign>G</sign><line>2</line></clef>').join('')}</attributes>`:''
+    tracks.forEach((track,ti)=>{
+      const voice=track.staff*2+track.layer.id
+      const events=notes.value.filter(n=>n.staff_index===track.staff&&n.layer_id===track.layer.id&&n.slot>=start&&n.slot<start+4).sort((a,b)=>a.slot-b.slot)
+      let cursor=0
+      for(const note of events){
+        const onset=note.slot-start
+        if(onset>cursor)body+=`<note><rest/><duration>${(onset-cursor)*divisions}</duration><voice>${voice}</voice><type>${onset-cursor>=4?'whole':onset-cursor>=2?'half':'quarter'}</type><staff>${track.staff+1}</staff></note>`
+        else if(onset<cursor)body+=`<backup><duration>${(cursor-onset)*divisions}</duration></backup>`
+        body+=noteXml(note,track.staff,voice,start)
+        cursor=onset+Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-onset)
+      }
+      if(cursor<4)body+=`<note><rest/><duration>${(4-cursor)*divisions}</duration><voice>${voice}</voice><type>${4-cursor>=4?'whole':4-cursor>=2?'half':'quarter'}</type><staff>${track.staff+1}</staff></note>`
+      if(ti<tracks.length-1)body+=`<backup><duration>16</duration></backup>`
+    })
+    return `<measure number="${mi+1}">${body}</measure>`
+  }).join('')
+  const xml=`<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0"><work><work-title>${xmlEscape(current.title)}</work-title></work><part-list><score-part id="P1"><part-name>${current.staff_type==='grand'?'Piano':current.staff_type==='bass'?'Instrumento (clave de fa)':'Instrumento (clave de sol)'}</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`
+  const blob=new Blob([xml],{type:'application/vnd.recordare.musicxml+xml;charset=utf-8'})
+  const url=URL.createObjectURL(blob)
+  const link=document.createElement('a')
+  link.href=url;link.download=(current.title.trim().replace(/[^a-z0-9-_]+/gi,'-').replace(/^-|-$/g,'')||'pizarra-musical')+'.musicxml'
+  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url)
+  message.value='MusicXML descargado.'
+}
+
 async function copyCode(){
   try{await navigator.clipboard.writeText(code.value);message.value='Código copiado.'}
   catch{message.value='Código: '+code.value}
@@ -174,7 +229,7 @@ onUnmounted(()=>{if(channel&&activeDb)activeDb.removeChannel(channel)})
   </section>
   <template v-else-if="board">
     <section class="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
-      <div><p class="eyebrow">Código para compartir</p><div class="flex items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
+      <div><p class="eyebrow">Código para compartir</p><div class="flex flex-wrap items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button><button class="secondary" title="Descargar toda la pizarra como MusicXML" @click="downloadMusicXml"><Download :size="16"/> Descargar MusicXML</button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
       <div class="text-right"><p class="flex items-center justify-end gap-1 text-sm font-bold text-[#34795d]"><Users :size="16"/>{{participants.length}} conectados</p><p class="text-xs text-[#718078]">{{isTeacher?'Docente':'Participante'}}</p></div>
     </section>
     <section class="panel mb-4 p-4">
