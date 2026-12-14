@@ -47,7 +47,10 @@ async function createBoard(){
     })
     if(e)throw e
     const result=data as {board:Board}
+    code.value=result.board.code
+    nickname.value='Docente'
     await router.push('/pizarra/'+result.board.code)
+    await joinBoard()
   }catch(e){error.value=e instanceof Error?e.message:'No se pudo crear la pizarra.'}
   finally{busy.value=false}
 }
@@ -128,7 +131,6 @@ async function copyCode(){
 }
 onMounted(async()=>{
   if(!isSupabaseConfigured)return
-  if(code.value){await joinBoard();return}
   const {data}=await requireSupabase().auth.getSession()
   userId.value=data.session?.user.id??''
 })
