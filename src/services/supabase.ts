@@ -36,3 +36,25 @@ export function getAdventureSupabase() {
   }
   return adventureClient
 }
+
+
+// Each music whiteboard tab gets its own anonymous-auth session. This prevents
+// students sharing one device from overwriting each other's participant identity.
+let musicBoardClient: SupabaseClient | null = null
+
+export function getMusicBoardSupabase() {
+  if (!url || !anonKey) throw new Error('Falta configurar Supabase para la pizarra musical.')
+  if (typeof window === 'undefined') throw new Error('La pizarra solo puede abrirse en el navegador.')
+  if (!musicBoardClient) {
+    musicBoardClient = createClient(url, anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+        storage: window.sessionStorage,
+        storageKey: 'guitar-tutor-music-board-auth',
+      },
+    })
+  }
+  return musicBoardClient
+}

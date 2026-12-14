@@ -1,0 +1,5 @@
+-- DEPRECATED: the first collaborative whiteboard migration used Supabase Anonymous Auth
+-- and permanent auth.users-linked participant rows. It was intentionally retired before
+-- deployment. Do not execute that design; the replacement is
+-- 202612140002_temporary_music_whiteboard.sql, which uses short-lived signed guest
+-- credentials and server-only database access.

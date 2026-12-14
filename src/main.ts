@@ -15,6 +15,7 @@ import PasswordRecovery from './views/PasswordRecoveryView.vue'
 import JoinSession from './views/JoinSessionView.vue'
 import AdventureGame from './views/AdventureGameView.vue'
 import IntervalsLearning from './views/IntervalsLearningView.vue'
+import MusicBoard from './views/MusicBoardView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,6 +24,7 @@ const router = createRouter({
     { path: '/fundamentos', component: OpenStrings },
     { path: '/practicar', component: Practice },
     { path: '/aprendizaje/intervalos', component: IntervalsLearning },
+    { path: '/pizarra/:code?', component: MusicBoard },
     { path: '/partitura', component: Scores },
     { path: '/notas-pentagrama', component: StaffPractice },
     { path: '/lectura-ritmica', component: RhythmReading },
