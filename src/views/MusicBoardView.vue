@@ -103,13 +103,14 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
   const rect=svg.getBoundingClientRect()
   const x=(event.clientX-rect.left)/rect.width*900
   const y=(event.clientY-rect.top)/rect.height*svgHeight.value
-  const bottom=staffBottom(staff)
+  const activeStaff=staffTotal.value===2?(y>150?1:0):0
+  const bottom=staffBottom(activeStaff)
   const slot=Math.max(0,Math.min(16,Math.round((x-112)/44)))
   const step=Math.max(-4,Math.min(16,Math.round((bottom-y)/5)))
   busy.value=true;error.value=''
   try{
     const {error:e}=await requireSupabase().from('music_board_notes').insert({
-      board_id:board.value.id,system_index:system,staff_index:staff,layer_id:selectedLayer.value,
+      board_id:board.value.id,system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,
       slot,step,duration:duration.value,author_id:userId.value,author_nickname:nickname.value.trim()||'Docente'
     })
     if(e)throw e
