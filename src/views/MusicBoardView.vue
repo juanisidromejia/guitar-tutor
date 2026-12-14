@@ -29,6 +29,7 @@ const board=ref<Board|null>(null),notes=ref<BoardNote[]>([])
 const participantId=ref(''),userId=ref(''),role=ref<'teacher'|'student'|''>('')
 const participants=ref<string[]>([]),busy=ref(false),error=ref(''),message=ref('')
 const selectedNoteId=ref('')
+const selectedNote=computed(()=>notes.value.find(n=>n.id===selectedNoteId.value)??null)
 const isTeacher=computed(()=>role.value==='teacher')
 const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
 const svgHeight=computed(()=>staffTotal.value===2?290:150)
@@ -317,7 +318,7 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer);window.removeEventListene
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <button v-for="layer in layerOptions" :key="layer.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="selectedLayer===layer.id?'border-[#398568] bg-[#edf5ee]':''" :style="{borderColor:selectedLayer===layer.id?layer.color:undefined,color:layer.color}" @click="selectedLayer=layer.id"><span class="mr-2 inline-block h-2.5 w-2.5 rounded-full" :style="{background:layer.color}"/>{{layer.name}}</button>
-      <button v-if="notes.find(n=>n.id===selectedNoteId)&&canDelete(notes.find(n=>n.id===selectedNoteId)!)" class="secondary border-[#e2b9b2] text-[#963f36]" @click="deleteNote(notes.find(n=>n.id===selectedNoteId)!)"><Trash2 :size="15"/> Borrar seleccionada</button>
+      <button v-if="selectedNote&&canDelete(selectedNote)" class="secondary border-[#e2b9b2] text-[#963f36]" @click="deleteNote(selectedNote)"><Trash2 :size="15"/> Borrar seleccionada</button>
       <span v-if="selectedNoteId" class="text-xs text-[#718078]">Nota seleccionada: ↑ ↓ cambia altura · figuras cambia duración</span>
       </div>
     </section>
@@ -327,7 +328,7 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer);window.removeEventListene
         <rect x="0" y="0" width="900" :height="svgHeight" fill="#fff"/>
         <g v-for="staff in staffIndexes" :key="staff">
           <g v-for="line in 5" :key="line" stroke="#52645b" stroke-width="1.4"><line x1="80" :y1="42+staff*140+(line-1)*10" x2="875" :y2="42+staff*140+(line-1)*10"/></g>
-          <g stroke="#9aa79f" stroke-width="1.4"><line v-for="bar in 5" :key="bar" :x1="130+(bar-1)*168" :x2="130+(bar-1)*168" :y1="42+staff*140" :y2="82+staff*140"/></g>
+          <g stroke="#9aa79f" stroke-width="1.4"><line v-for="bar in 5" :key="bar"  :x1="112+(bar-1)*176" :x2="112+(bar-1)*176" :y1="42+staff*140" :y2="82+staff*140"/></g>
           <text x="13" :y="88+staff*140" font-size="66" fill="#273b32">{{staffGlyph(staff)}}</text>
           <text x="80" :y="32+staff*140" font-size="11" fill="#849188">{{staffLabel(staff)}}</text>
           <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="selectNote(note)" @dblclick.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
