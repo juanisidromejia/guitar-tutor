@@ -14,10 +14,8 @@ type BoardNote = {
   layer_id: number; slot: number; step: number; duration: 'whole'|'half'|'quarter'
   author_id: string; author_nickname: string
 }
-type MusicBoardChangePayload = { eventType: string; new: unknown; old: unknown }
 const route=useRoute(),router=useRouter()
 const code=ref(String(route.params.code||'').trim().toUpperCase())
-const AUTHORIZED_TEACHER_EMAIL='juanisidromejia@gmail.com'
 const nickname=ref(''),title=ref('Pizarra musical')
 const staffType=ref<'treble'|'bass'|'grand'>('treble')
 const systemCount=ref(1),layerCount=ref(2),selectedLayer=ref(1)
@@ -203,6 +201,11 @@ async function copyCode(){
   try{await navigator.clipboard.writeText(code.value);message.value='Código copiado.'}
   catch{message.value='Código: '+code.value}
 }
+async function copyLink(){
+  const link=window.location.origin+'/pizarra/'+code.value
+  try{await navigator.clipboard.writeText(link);message.value='Enlace de acceso copiado.'}
+  catch{message.value=link}
+}
 onMounted(async()=>{
   if(!isSupabaseConfigured)return
   const {data}=await requireSupabase().auth.getSession()
@@ -256,7 +259,7 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
   </section>
   <template v-else-if="board">
     <section class="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
-      <div><p class="eyebrow">Código para compartir</p><div class="flex flex-wrap items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button><button class="secondary" title="Descargar toda la pizarra como MusicXML" @click="downloadMusicXml"><Download :size="16"/> Descargar MusicXML</button><button v-if="isTeacher" class="secondary border-[#e2b9b2] text-[#963f36]" :disabled="busy" @click="closeBoard"><Trash2 :size="16"/> Finalizar pizarra</button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
+      <div><p class="eyebrow">Código para compartir</p><div class="flex flex-wrap items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/> Código</button><button class="secondary" title="Copiar enlace para estudiantes" @click="copyLink"><Copy :size="16"/> Copiar enlace</button><button class="secondary" title="Descargar toda la pizarra como MusicXML" @click="downloadMusicXml"><Download :size="16"/> Descargar MusicXML</button><button v-if="isTeacher" class="secondary border-[#e2b9b2] text-[#963f36]" :disabled="busy" @click="closeBoard"><Trash2 :size="16"/> Finalizar pizarra</button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
       <div class="text-right"><p class="flex items-center justify-end gap-1 text-sm font-bold text-[#34795d]"><Users :size="16"/>{{participants.length}} conectados</p><p class="text-xs text-[#718078]">{{isTeacher?'Docente':'Participante'}}</p></div>
     </section>
     <section class="panel mb-4 p-4">
