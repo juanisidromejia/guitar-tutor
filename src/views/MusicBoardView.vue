@@ -40,7 +40,10 @@ const layerColor=(id:number)=>board.value?.layers.find(x=>x.id===id)?.color??'#2
 const staffLabel=(i:number)=>board.value?.staff_type==='grand'?(i===0?'Clave de sol':'Clave de fa'):board.value?.staff_type==='bass'?'Clave de fa':'Clave de sol'
 const staffGlyph=(i:number)=>staffLabel(i)==='Clave de fa'?'𝄢':'𝄞'
 function notesFor(system:number,staff:number){return notes.value.filter(n=>n.system_index===system&&n.staff_index===staff)}
-function noteX(note:BoardNote){return 112+note.slot*44}
+function noteX(note:BoardNote){
+  const overlapsOtherVoice=notes.value.some(other=>other.id!==note.id&&other.system_index===note.system_index&&other.staff_index===note.staff_index&&other.slot===note.slot&&other.step===note.step&&other.layer_id!==note.layer_id)
+  return 112+note.slot*44+(overlapsOtherVoice?(note.layer_id===1?7:-7):0)
+}
 function staffBottom(staff:number){return 82+staff*140}
 function noteY(note:BoardNote){return staffBottom(note.staff_index)-note.step*5}
 function canDelete(note:BoardNote){return isTeacher.value||note.author_id===userId.value}
@@ -74,8 +77,8 @@ async function createBoard(){
     if(e)throw e
     const accessToken=data.session?.access_token
     if(!accessToken)throw new Error('Inicia sesión como docente antes de crear una pizarra.')
-    const layers:Layer[]=[{id:1,name:'Mano derecha',color:'#2878c8'}]
-    if(layerCount.value===2)layers.push({id:2,name:'Mano izquierda',color:'#23966b'})
+    const layers:Layer[]=[{id:1,name:'Voz 1 · plica arriba',color:'#2878c8'}]
+    if(layerCount.value===2)layers.push({id:2,name:'Voz 2 · plica abajo',color:'#23966b'})
     const result=await boardRequest('create',{title:title.value.trim(),staffType:staffType.value,systemCount:systemCount.value,layers},accessToken)
     board.value=result.board as Board
     code.value=board.value!.code
@@ -165,7 +168,7 @@ function downloadMusicXml(){
     const beats=Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-local)
     const p=pitch(note.step,staff)
     const type=note.duration==='whole'?'whole':note.duration==='half'?'half':'quarter'
-    return `<note><pitch><step>${p.letter}</step><octave>${p.octave}</octave></pitch><duration>${beats*divisions}</duration><voice>${voice}</voice><type>${type}</type><staff>${staff+1}</staff></note>`
+    return `<note><pitch><step>${p.letter}</step><octave>${p.octave}</octave></pitch><duration>${beats*divisions}</duration><voice>${voice}</voice><type>${type}</type><stem>${note.layer_id===1?'up':'down'}</stem><staff>${staff+1}</staff></note>`
   }
   const measures=Array.from({length:measureCount},(_,mi)=>{
     const start=mi*4
@@ -285,7 +288,7 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
           <text x="80" :y="32+staff*140" font-size="11" fill="#849188">{{staffLabel(staff)}}</text>
           <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
             <ellipse :cx="noteX(note)" :cy="staffBottom(staff)-note.step*5" rx="7.5" ry="5.2" :fill="note.duration==='quarter'?layerColor(note.layer_id):'#fff'" :stroke="layerColor(note.layer_id)" stroke-width="2" :transform="'rotate(-18 '+noteX(note)+' '+noteY(note)+')'"/>
-            <line v-if="note.duration!=='whole'" :x1="noteX(note)+7" :x2="noteX(note)+7" :y1="noteY(note)" :y2="noteY(note)-34" :stroke="layerColor(note.layer_id)" stroke-width="2"/>
+            <line v-if="note.duration!=='whole'" :x1="noteX(note)+(note.layer_id===1?7:-7)" :x2="noteX(note)+(note.layer_id===1?7:-7)" :y1="noteY(note)" :y2="noteY(note)+(note.layer_id===1?-34:34)" :stroke="layerColor(note.layer_id)" stroke-width="2"/>
             <title>{{note.author_nickname}} · {{note.duration}} · {{layerOptions.find(l=>l.id===note.layer_id)?.name}}</title>
           </g>
         </g>
