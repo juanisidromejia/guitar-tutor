@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Copy, Download, Music2, Users, Trash2 } from 'lucide-vue-next'
-import { isSupabaseConfigured, requireSupabase, getMusicBoardSupabase } from '../services/supabase'
+import { isSupabaseConfigured, requireSupabase } from '../services/supabase'
 
 type Layer = { id: number; name: string; color: string }
 type Board = {
@@ -34,8 +34,9 @@ const isTeacher=computed(()=>role.value==='teacher')
 const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
 const svgHeight=computed(()=>staffTotal.value===2?290:150)
 const layerOptions=computed(()=>board.value?.layers??[])
-let channel:any=null
-let activeDb:any=null
+const credential=ref('')
+let pollTimer:ReturnType<typeof setInterval>|undefined
+const BOARD_TOKEN_KEY='guitar-tutor-music-board-token'
 const staffIndexes=computed(()=>Array.from({length:staffTotal.value},(_,i)=>i))
 const layerColor=(id:number)=>board.value?.layers.find(x=>x.id===id)?.color??'#2878c8'
 const staffLabel=(i:number)=>board.value?.staff_type==='grand'?(i===0?'Clave de sol':'Clave de fa'):board.value?.staff_type==='bass'?'Clave de fa':'Clave de sol'
@@ -45,75 +46,68 @@ function noteX(note:BoardNote){return 112+note.slot*44}
 function staffBottom(staff:number){return 82+staff*140}
 function noteY(note:BoardNote){return staffBottom(note.staff_index)-note.step*5}
 function canDelete(note:BoardNote){return isTeacher.value||note.author_id===userId.value}
+async function boardRequest(action:string,payload:Record<string,unknown>={},token=credential.value){
+  const headers:Record<string,string>={'Content-Type':'application/json'}
+  if(token)headers.Authorization='Bearer '+token
+  const response=await fetch('/api/music-board',{method:'POST',headers,body:JSON.stringify({action,...payload})})
+  const result=await response.json()
+  if(!response.ok)throw new Error(result.error||'No se pudo completar la operación.')
+  return result
+}
+function saveCredential(token:string){
+  credential.value=token
+  sessionStorage.setItem(BOARD_TOKEN_KEY,token)
+}
+async function refreshSnapshot(){
+  if(!credential.value)return
+  const result=await boardRequest('snapshot')
+  board.value=result.board as Board
+  notes.value=(result.notes??[]) as BoardNote[]
+  participants.value=(result.participants??[]).map((p:{nickname:string})=>p.nickname)
+}
+function startPolling(){
+  if(pollTimer)clearInterval(pollTimer)
+  pollTimer=setInterval(()=>{refreshSnapshot().catch(e=>{error.value=e instanceof Error?e.message:'Se perdió la conexión con la pizarra.'})},2500)
+}
 async function createBoard(){
   busy.value=true;error.value='';message.value=''
   try{
+    const {data,error:e}=await requireSupabase().auth.getSession()
+    if(e)throw e
+    const accessToken=data.session?.access_token
+    if(!accessToken)throw new Error('Inicia sesión como docente antes de crear una pizarra.')
     const layers:Layer[]=[{id:1,name:'Mano derecha',color:'#2878c8'}]
     if(layerCount.value===2)layers.push({id:2,name:'Mano izquierda',color:'#23966b'})
-    const {data,error:e}=await requireSupabase().rpc('create_music_board',{
-      p_title:title.value.trim(),p_staff_type:staffType.value,p_system_count:systemCount.value,p_layers:layers
-    })
-    if(e)throw e
-    const result=data as {board:Board}
-    code.value=result.board.code
+    const result=await boardRequest('create',{title:title.value.trim(),staffType:staffType.value,systemCount:systemCount.value,layers},accessToken)
+    board.value=result.board as Board
+    code.value=board.value!.code
+    participantId.value=result.participantId
+    userId.value=result.participantId
+    role.value='teacher'
     nickname.value='Docente'
+    saveCredential(result.token)
     await router.push('/pizarra/'+result.board.code)
-    await joinBoard()
+    await refreshSnapshot()
+    startPolling()
   }catch(e){error.value=e instanceof Error?e.message:'No se pudo crear la pizarra.'}
   finally{busy.value=false}
 }
 async function joinBoard(){
   busy.value=true;error.value=''
   try{
-    const teacherDb=requireSupabase()
-    const {data:teacherAuth}=await teacherDb.auth.getSession()
-    const isTeacherAccount=teacherAuth.session?.user.email?.toLowerCase()===AUTHORIZED_TEACHER_EMAIL
-    const db=isTeacherAccount?teacherDb:getMusicBoardSupabase()
-    activeDb=db
-    let {data:auth}=await db.auth.getSession()
-    if(!auth.session){
-      const {error:e}=await db.auth.signInAnonymously()
-      if(e)throw e
-      const refreshed=await db.auth.getSession();auth=refreshed.data
-    }
-    if(!auth.session)throw new Error('No se pudo iniciar la sesión de participante.')
-    userId.value=auth.session.user.id
-    const {data,error:e}=await db.rpc('join_music_board',{p_code:code.value,p_nickname:nickname.value.trim()||'Estudiante'})
-    if(e)throw e
-    const result=data as {board:Board;participant_id:string;role:'teacher'|'student'}
-    board.value=result.board;participantId.value=result.participant_id;role.value=result.role
-    const {data:initial,error:loadError}=await db.from('music_board_notes').select('*').eq('board_id',result.board.id).order('created_at')
-    if(loadError)throw loadError
-    notes.value=(initial??[]) as BoardNote[]
-    subscribe()
+    const result=await boardRequest('join',{code:code.value,nickname:nickname.value.trim()||'Estudiante'},'')
+    board.value=result.board as Board
+    participantId.value=result.participantId
+    userId.value=result.participantId
+    role.value=result.role
+    saveCredential(result.token)
+    await refreshSnapshot()
+    startPolling()
   }catch(e){error.value=e instanceof Error?e.message:'No se pudo ingresar a la pizarra.'}
   finally{busy.value=false}
 }
-function subscribe(){
-  if(!board.value)return
-  const db=activeDb??requireSupabase()
-  channel=db.channel('music-board:'+board.value.id)
-    .on('postgres_changes',{event:'*',schema:'public',table:'music_board_notes',filter:'board_id=eq.'+board.value.id},(payload: MusicBoardChangePayload)=>{
-      if(payload.eventType==='INSERT'){
-        const item=payload.new as BoardNote
-        if(!notes.value.some(n=>n.id===item.id))notes.value=[...notes.value,item]
-      }else if(payload.eventType==='DELETE'){
-        const item=payload.old as BoardNote
-        notes.value=notes.value.filter(n=>n.id!==item.id)
-      }
-    })
-    .on('presence',{event:'sync'},()=>{
-      const state=channel.presenceState() as Record<string,Array<{nickname?:string}>>
-      participants.value=Object.values(state).flat().map(p=>p.nickname||'Estudiante')
-    })
-    .subscribe(async(status:string)=>{
-      if(status==='SUBSCRIBED'){
-        await channel.track({nickname:nickname.value.trim()||'Docente',joined_at:new Date().toISOString()})
-      }
-    })
-}
 async function placeNote(event:MouseEvent,system:number,staff:number){
-  if(!board.value||!userId.value)return
+  if(!board.value||!credential.value)return
   const svg=event.currentTarget as SVGSVGElement
   const rect=svg.getBoundingClientRect()
   const x=(event.clientX-rect.left)/rect.width*900
@@ -124,18 +118,30 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
   const step=Math.max(-4,Math.min(16,Math.round((bottom-y)/5)))
   busy.value=true;error.value=''
   try{
-    const {error:e}=await (activeDb??requireSupabase()).from('music_board_notes').insert({
-      board_id:board.value.id,system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,
-      slot,step,duration:duration.value,author_id:userId.value,author_nickname:nickname.value.trim()||'Docente'
-    })
-    if(e)throw e
+    await boardRequest('addNote',{note:{system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,slot,step,duration:duration.value}})
+    await refreshSnapshot()
   }catch(e){error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
   finally{busy.value=false}
 }
 async function deleteNote(note:BoardNote){
-  if(!canDelete(note))return
-  const {error:e}=await (activeDb??requireSupabase()).from('music_board_notes').delete().eq('id',note.id)
-  if(e)error.value=e.message
+  if(!canDelete(note)||!credential.value)return
+  try{await boardRequest('deleteNote',{noteId:note.id});await refreshSnapshot()}
+  catch(e){error.value=e instanceof Error?e.message:'No se pudo borrar la nota.'}
+}
+async function closeBoard(){
+  if(!isTeacher.value||!credential.value)return
+  if(!window.confirm('¿Finalizar la pizarra y borrar todas sus notas y participantes? Esta acción no se puede deshacer.'))return
+  busy.value=true
+  try{
+    await boardRequest('close')
+    if(pollTimer)clearInterval(pollTimer)
+    pollTimer=undefined
+    sessionStorage.removeItem(BOARD_TOKEN_KEY)
+    credential.value='';board.value=null;notes.value=[];participants.value=[];role.value='';code.value=''
+    await router.push('/pizarra')
+    message.value='Pizarra finalizada y datos temporales eliminados.'
+  }catch(e){error.value=e instanceof Error?e.message:'No se pudo finalizar la pizarra.'}
+  finally{busy.value=false}
 }
 function xmlEscape(value:string){return value.replace(/[<>&"']/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[ch]??ch))}
 
@@ -200,9 +206,23 @@ async function copyCode(){
 onMounted(async()=>{
   if(!isSupabaseConfigured)return
   const {data}=await requireSupabase().auth.getSession()
-  userId.value=data.session?.user.id??''
+  if(!credential.value)userId.value=data.session?.user.id??''
+  const saved=String(sessionStorage.getItem(BOARD_TOKEN_KEY)||'')
+  if(code.value&&saved){
+    credential.value=saved
+    try{
+      const snapshot=await boardRequest('snapshot')
+      board.value=snapshot.board as Board
+      notes.value=(snapshot.notes??[]) as BoardNote[]
+      participants.value=(snapshot.participants??[]).map((p:{nickname:string})=>p.nickname)
+      participantId.value=JSON.parse(atob(saved.split('.')[0])).participantId
+      userId.value=participantId.value
+      role.value=JSON.parse(atob(saved.split('.')[0])).role
+      startPolling()
+    }catch(e){sessionStorage.removeItem(BOARD_TOKEN_KEY);credential.value='';error.value=e instanceof Error?e.message:'La sesión de pizarra ya no está disponible.'}
+  }
 })
-onUnmounted(()=>{if(channel&&activeDb)activeDb.removeChannel(channel)})
+onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
 </script>
 
 <template>
@@ -236,7 +256,7 @@ onUnmounted(()=>{if(channel&&activeDb)activeDb.removeChannel(channel)})
   </section>
   <template v-else-if="board">
     <section class="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
-      <div><p class="eyebrow">Código para compartir</p><div class="flex flex-wrap items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button><button class="secondary" title="Descargar toda la pizarra como MusicXML" @click="downloadMusicXml"><Download :size="16"/> Descargar MusicXML</button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
+      <div><p class="eyebrow">Código para compartir</p><div class="flex flex-wrap items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button><button class="secondary" title="Descargar toda la pizarra como MusicXML" @click="downloadMusicXml"><Download :size="16"/> Descargar MusicXML</button><button v-if="isTeacher" class="secondary border-[#e2b9b2] text-[#963f36]" :disabled="busy" @click="closeBoard"><Trash2 :size="16"/> Finalizar pizarra</button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
       <div class="text-right"><p class="flex items-center justify-end gap-1 text-sm font-bold text-[#34795d]"><Users :size="16"/>{{participants.length}} conectados</p><p class="text-xs text-[#718078]">{{isTeacher?'Docente':'Participante'}}</p></div>
     </section>
     <section class="panel mb-4 p-4">
