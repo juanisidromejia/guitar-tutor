@@ -196,7 +196,6 @@ function downloadMusicXml(){
   const measureCount=Math.max(1,Math.ceil(maxBeat/4))
   const tracks=Array.from({length:staffCount},(_,staff)=>current.layers.map(layer=>({staff,layer}))).flat()
   const divisions=4
-  const durationValue=(d:BoardNote['duration'])=>({whole:16,half:8,quarter:4}[d])
   const pitch=(step:number,staff:number)=>{
     const base=current.staff_type==='bass'?{letter:4,octave:2}:{letter:2,octave:4}
     const letters=['C','D','E','F','G','A','B']
@@ -206,7 +205,7 @@ function downloadMusicXml(){
   }
   const noteXml=(note:BoardNote,staff:number,voice:number,measureStart:number)=>{
     const local=globalBeat(note)-measureStart
-    const beats=({whole:4,half:2,quarter:1}[note.duration])
+    const beats=Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-local)
     const p=pitch(note.step,staff)
     const type=note.duration==='whole'?'whole':note.duration==='half'?'half':'quarter'
     return `<note><pitch><step>${p.letter}</step><octave>${p.octave}</octave></pitch><duration>${beats*divisions}</duration><voice>${voice}</voice><type>${type}</type><stem>${note.layer_id===1?'up':'down'}</stem><staff>${staff+1}</staff></note>`
