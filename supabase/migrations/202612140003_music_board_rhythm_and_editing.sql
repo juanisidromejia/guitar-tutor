@@ -5,7 +5,7 @@ alter table public.collab_music_board_notes
   add column if not exists start_tick smallint;
 
 update public.collab_music_board_notes
-set start_tick = least(64, greatest(0, slot * 4))
+set start_tick = least(60, greatest(0, slot * 4))
 where start_tick is null;
 
 alter table public.collab_music_board_notes
@@ -21,7 +21,7 @@ begin
   ) then
     alter table public.collab_music_board_notes
       add constraint collab_music_board_notes_start_tick_check
-      check (start_tick between 0 and 64);
+      check (start_tick between 0 and 60);
   end if;
 end $$;
 
