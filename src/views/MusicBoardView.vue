@@ -147,14 +147,14 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
     localMutationVersion++
   }catch(e){notes.value=notes.value.filter(n=>n.id!==localId);selectedNoteId.value='';localMutationVersion++;error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
 }
-async function updateNote(note:BoardNote,changes:Partial<Pick<BoardNote,'step'|'duration'>>){
+async function updateNote(note:BoardNote,changes:Partial<Pick<BoardNote,'step'|'duration'>> & {stepDelta?:number}){
   if(!canDelete(note)||!credential.value)return
   const id=note.id
   const previous=noteUpdateQueues.get(id)??Promise.resolve()
   const task=previous.catch(()=>{}).then(async()=>{
     const current=notes.value.find(n=>n.id===id)
     if(!current)return
-    const updated={...current,...changes}
+    const updated={...current,...changes,step:changes.stepDelta!==undefined?Math.max(-4,Math.min(16,current.step+changes.stepDelta)):(changes.step??current.step)}
     const collision=notes.value.some(n=>n.id!==id&&n.system_index===current.system_index&&n.staff_index===current.staff_index&&n.layer_id===current.layer_id&&updated.start_tick<n.start_tick+durationTicks(n.duration)&&n.start_tick<updated.start_tick+durationTicks(updated.duration))
     if(collision){error.value='El cambio ocuparía el tiempo de otra nota de esta voz.';return}
     notes.value=notes.value.map(n=>n.id===id?updated:n);localMutationVersion++;error.value=''
@@ -180,7 +180,7 @@ function setDuration(value:BoardNote['duration']){
 }
 function changeSelectedPitch(delta:number){
   const selected=notes.value.find(n=>n.id===selectedNoteId.value)
-  if(selected)void updateNote(selected,{step:Math.max(-4,Math.min(16,selected.step+delta))})
+  if(selected)void updateNote(selected,{stepDelta:delta})
 }
 async function deleteNote(note:BoardNote){
   if(!canDelete(note)||!credential.value)return
