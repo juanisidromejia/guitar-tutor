@@ -5,7 +5,9 @@ type Req = { method?: string; headers: Record<string, string | string[] | undefi
 type Res = { status: (code:number)=>Res; json: (value:unknown)=>void; setHeader:(name:string,value:string)=>void; end:()=>void }
 type Role = 'teacher'|'student'
 type Claims = { boardId:string; participantId:string; role:Role; exp:number }
-const SUPABASE_URL=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL||''
+// Hosted Supabase URLs must be the project origin. Strip accidental API paths
+// (for example /rest/v1) so auth.getUser() always targets /auth/v1/user.
+const SUPABASE_URL=(()=>{const value=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL||'';try{return new URL(value).origin}catch{return ''}})()
 const ANON_KEY=process.env.SUPABASE_ANON_KEY||process.env.VITE_SUPABASE_ANON_KEY||''
 const SERVICE_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY||''
 const TOKEN_SECRET=process.env.MUSIC_BOARD_TOKEN_SECRET||''
