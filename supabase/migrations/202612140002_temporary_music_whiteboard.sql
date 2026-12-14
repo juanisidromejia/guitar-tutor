@@ -47,7 +47,7 @@ create index if not exists collab_music_board_notes_board_order_idx
 alter table public.collab_music_boards enable row level security;
 alter table public.collab_music_board_participants enable row level security;
 alter table public.collab_music_board_notes enable row level security;
-revoke all on public.collab_music_boards from anon, authenticated;
+revoke all on public.collab_music_boards from public, anon, authenticated;
 revoke all on public.collab_music_board_participants from anon, authenticated;
 revoke all on public.collab_music_board_notes from anon, authenticated;
 grant all on public.collab_music_boards to service_role;
