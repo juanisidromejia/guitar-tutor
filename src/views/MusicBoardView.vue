@@ -29,6 +29,8 @@ const board=ref<Board|null>(null),notes=ref<BoardNote[]>([])
 const participantId=ref(''),userId=ref(''),role=ref<'teacher'|'student'|''>('')
 const participants=ref<string[]>([]),busy=ref(false),error=ref(''),message=ref('')
 const selectedNoteId=ref('')
+let localMutationVersion=0
+const noteUpdateQueues=new Map<string,Promise<void>>()
 const selectedNote=computed(()=>notes.value.find(n=>n.id===selectedNoteId.value)??null)
 const isTeacher=computed(()=>role.value==='teacher')
 const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
@@ -65,9 +67,14 @@ function saveCredential(token:string){
 }
 async function refreshSnapshot(){
   if(!credential.value)return
+  const versionAtStart=localMutationVersion
   const result=await boardRequest('snapshot')
   board.value=result.board as Board
-  notes.value=(result.notes??[]) as BoardNote[]
+  // Never let a snapshot that began before a local edit erase or rewind that edit.
+  if(versionAtStart===localMutationVersion){
+    notes.value=(result.notes??[]) as BoardNote[]
+    if(selectedNoteId.value&&!notes.value.some(n=>n.id===selectedNoteId.value))selectedNoteId.value=''
+  }
   participants.value=(result.participants??[]).map((p:{nickname:string})=>p.nickname)
 }
 function startPolling(){
@@ -114,9 +121,13 @@ async function joinBoard(){
 async function placeNote(event:MouseEvent,system:number,staff:number){
   if(!board.value||!credential.value)return
   const svg=event.currentTarget as SVGSVGElement
-  const rect=svg.getBoundingClientRect()
-  const x=(event.clientX-rect.left)/rect.width*900
-  const y=(event.clientY-rect.top)/rect.height*svgHeight.value
+  const matrix=svg.getScreenCTM()
+  if(!matrix)return
+  const point=svg.createSVGPoint()
+  point.x=event.clientX;point.y=event.clientY
+  const local=point.matrixTransform(matrix.inverse())
+  const x=local.x
+  const y=local.y
   const activeStaff=staffTotal.value===2?(y>150?1:0):0
   const bottom=staffBottom(activeStaff)
   const beat=Math.max(0,Math.min(15,Math.round((x-130)/42)))
@@ -127,23 +138,40 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
   if(collision){error.value='Esa voz ya tiene una nota en ese intervalo. Prueba otra posición o cambia de voz.';return}
   const localId='pending-'+Date.now()+'-'+Math.random().toString(36).slice(2)
   const optimistic:BoardNote={id:localId,board_id:board.value.id,...candidate,slot:beat,author_id:userId.value,author_nickname:nickname.value||'Docente'}
-  error.value='';notes.value=[...notes.value,optimistic];selectedNoteId.value=localId
+  error.value='';localMutationVersion++;notes.value=[...notes.value,optimistic];selectedNoteId.value=localId
   try{
     const result=await boardRequest('addNote',{note:candidate})
-    notes.value=notes.value.map(n=>n.id===localId?result.note as BoardNote:n)
-    selectedNoteId.value=(result.note as BoardNote).id
-  }catch(e){notes.value=notes.value.filter(n=>n.id!==localId);selectedNoteId.value='';error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
+    const saved=result.note as BoardNote
+    notes.value=notes.value.map(n=>n.id===localId?saved:n)
+    selectedNoteId.value=saved.id
+    localMutationVersion++
+  }catch(e){notes.value=notes.value.filter(n=>n.id!==localId);selectedNoteId.value='';localMutationVersion++;error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
 }
 async function updateNote(note:BoardNote,changes:Partial<Pick<BoardNote,'step'|'duration'>>){
   if(!canDelete(note)||!credential.value)return
-  const updated={...note,...changes}
-  const collision=notes.value.some(n=>n.id!==note.id&&n.system_index===note.system_index&&n.staff_index===note.staff_index&&n.layer_id===note.layer_id&&updated.start_tick<n.start_tick+durationTicks(n.duration)&&n.start_tick<updated.start_tick+durationTicks(updated.duration))
-  if(collision){error.value='El cambio ocuparía el tiempo de otra nota de esta voz.';return}
-  notes.value=notes.value.map(n=>n.id===note.id?updated:n);error.value=''
-  try{
-    const result=await boardRequest('updateNote',{noteId:note.id,note:{system_index:note.system_index,staff_index:note.staff_index,layer_id:note.layer_id,start_tick:note.start_tick,step:updated.step,duration:updated.duration}})
-    notes.value=notes.value.map(n=>n.id===note.id?result.note as BoardNote:n)
-  }catch(e){notes.value=notes.value.map(n=>n.id===note.id?note:n);error.value=e instanceof Error?e.message:'No se pudo editar la nota.'}
+  const id=note.id
+  const previous=noteUpdateQueues.get(id)??Promise.resolve()
+  const task=previous.catch(()=>{}).then(async()=>{
+    const current=notes.value.find(n=>n.id===id)
+    if(!current)return
+    const updated={...current,...changes}
+    const collision=notes.value.some(n=>n.id!==id&&n.system_index===current.system_index&&n.staff_index===current.staff_index&&n.layer_id===current.layer_id&&updated.start_tick<n.start_tick+durationTicks(n.duration)&&n.start_tick<updated.start_tick+durationTicks(updated.duration))
+    if(collision){error.value='El cambio ocuparía el tiempo de otra nota de esta voz.';return}
+    notes.value=notes.value.map(n=>n.id===id?updated:n);localMutationVersion++;error.value=''
+    try{
+      const result=await boardRequest('updateNote',{noteId:id,note:{system_index:current.system_index,staff_index:current.staff_index,layer_id:current.layer_id,start_tick:current.start_tick,step:updated.step,duration:updated.duration}})
+      const saved=result.note as BoardNote
+      notes.value=notes.value.map(n=>n.id===id?saved:n);localMutationVersion++
+    }catch(e){
+      // Restore only if this is still the latest optimistic value for the note.
+      const latest=notes.value.find(n=>n.id===id)
+      if(latest?.step===updated.step&&latest.duration===updated.duration)notes.value=notes.value.map(n=>n.id===id?current:n)
+      localMutationVersion++;error.value=e instanceof Error?e.message:'No se pudo editar la nota.'
+    }
+  })
+  noteUpdateQueues.set(id,task)
+  await task
+  if(noteUpdateQueues.get(id)===task)noteUpdateQueues.delete(id)
 }
 function setDuration(value:BoardNote['duration']){
   duration.value=value
@@ -156,9 +184,9 @@ function changeSelectedPitch(delta:number){
 }
 async function deleteNote(note:BoardNote){
   if(!canDelete(note)||!credential.value)return
-  const previous=notes.value;notes.value=notes.value.filter(n=>n.id!==note.id);selectedNoteId.value=''
-  try{await boardRequest('deleteNote',{noteId:note.id})}
-  catch(e){notes.value=previous;error.value=e instanceof Error?e.message:'No se pudo borrar la nota.'}
+  const previous=notes.value;notes.value=notes.value.filter(n=>n.id!==note.id);selectedNoteId.value='';localMutationVersion++
+  try{await boardRequest('deleteNote',{noteId:note.id});localMutationVersion++}
+  catch(e){notes.value=previous;localMutationVersion++;error.value=e instanceof Error?e.message:'No se pudo borrar la nota.'}
 }
 function handleKeydown(event:KeyboardEvent){
   if(event.target instanceof HTMLElement&&['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return
@@ -327,7 +355,7 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer);window.removeEventListene
         <rect x="0" y="0" width="900" :height="svgHeight" fill="#fff"/>
         <g v-for="staff in staffIndexes" :key="staff">
           <g v-for="line in 5" :key="line" stroke="#52645b" stroke-width="1.4"><line x1="80" :y1="42+staff*140+(line-1)*10" x2="875" :y2="42+staff*140+(line-1)*10"/></g>
-          <g stroke="#9aa79f" stroke-width="1.4"><line v-for="bar in 5" :key="bar"  :x1="112+(bar-1)*176" :x2="112+(bar-1)*176" :y1="42+staff*140" :y2="82+staff*140"/></g>
+          <g stroke="#9aa79f" stroke-width="1.4"><line v-for="bar in 4" :key="bar"  :x1="130+bar*176" :x2="130+bar*176" :y1="42+staff*140" :y2="82+staff*140"/></g>
           <text x="13" :y="88+staff*140" font-size="66" fill="#273b32">{{staffGlyph(staff)}}</text>
           <text x="80" :y="32+staff*140" font-size="11" fill="#849188">{{staffLabel(staff)}}</text>
           <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="selectNote(note)" @dblclick.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
