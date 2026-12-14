@@ -67,7 +67,7 @@ async function refreshSnapshot(){
 }
 function startPolling(){
   if(pollTimer)clearInterval(pollTimer)
-  pollTimer=setInterval(()=>{refreshSnapshot().catch(e=>{error.value=e instanceof Error?e.message:'Se perdió la conexión con la pizarra.'})},2500)
+  pollTimer=setInterval(()=>{refreshSnapshot().catch(e=>{error.value=e instanceof Error?e.message:'Se perdió la conexión con la pizarra.'})},5000)
 }
 async function createBoard(){
   busy.value=true;error.value='';message.value=''
