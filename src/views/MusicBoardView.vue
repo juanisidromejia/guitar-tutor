@@ -11,7 +11,7 @@ type Board = {
 }
 type BoardNote = {
   id: string; board_id: string; system_index: number; staff_index: number
-  layer_id: number; slot: number; step: number; duration: 'whole'|'half'|'quarter'
+  layer_id: number; slot: number; start_tick: number; step: number; duration: 'whole'|'half'|'quarter'
   author_id: string; author_nickname: string
 }
 const route=useRoute(),router=useRouter()
@@ -28,6 +28,7 @@ const durationOptions: {id: BoardNote['duration']; label: string; glyph: string}
 const board=ref<Board|null>(null),notes=ref<BoardNote[]>([])
 const participantId=ref(''),userId=ref(''),role=ref<'teacher'|'student'|''>('')
 const participants=ref<string[]>([]),busy=ref(false),error=ref(''),message=ref('')
+const selectedNoteId=ref('')
 const isTeacher=computed(()=>role.value==='teacher')
 const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
 const svgHeight=computed(()=>staffTotal.value===2?290:150)
@@ -41,12 +42,14 @@ const staffLabel=(i:number)=>board.value?.staff_type==='grand'?(i===0?'Clave de 
 const staffGlyph=(i:number)=>staffLabel(i)==='Clave de fa'?'𝄢':'𝄞'
 function notesFor(system:number,staff:number){return notes.value.filter(n=>n.system_index===system&&n.staff_index===staff)}
 function noteX(note:BoardNote){
-  const overlapsOtherVoice=notes.value.some(other=>other.id!==note.id&&other.system_index===note.system_index&&other.staff_index===note.staff_index&&other.slot===note.slot&&other.step===note.step&&other.layer_id!==note.layer_id)
-  return 112+note.slot*44+(overlapsOtherVoice?(note.layer_id===1?7:-7):0)
+  const overlapsOtherVoice=notes.value.some(other=>other.id!==note.id&&other.system_index===note.system_index&&other.staff_index===note.staff_index&&other.start_tick===note.start_tick&&other.step===note.step&&other.layer_id!==note.layer_id)
+  return 130+(note.start_tick/4)*42+(overlapsOtherVoice?(note.layer_id===1?7:-7):0)
 }
 function staffBottom(staff:number){return 82+staff*140}
 function noteY(note:BoardNote){return staffBottom(note.staff_index)-note.step*5}
 function canDelete(note:BoardNote){return isTeacher.value||note.author_id===userId.value}
+function durationTicks(value:BoardNote['duration']){return ({whole:16,half:8,quarter:4})[value]}
+function selectNote(note:BoardNote){selectedNoteId.value=note.id}
 async function boardRequest(action:string,payload:Record<string,unknown>={},token=credential.value){
   const headers:Record<string,string>={'Content-Type':'application/json'}
   if(token)headers.Authorization='Bearer '+token
@@ -115,19 +118,51 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
   const y=(event.clientY-rect.top)/rect.height*svgHeight.value
   const activeStaff=staffTotal.value===2?(y>150?1:0):0
   const bottom=staffBottom(activeStaff)
-  const slot=Math.max(0,Math.min(16,Math.round((x-112)/44)))
+  const beat=Math.max(0,Math.min(15,Math.round((x-130)/42)))
+  const start_tick=beat*4
   const step=Math.max(-4,Math.min(16,Math.round((bottom-y)/5)))
-  busy.value=true;error.value=''
+  const candidate={system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,start_tick,step,duration:duration.value}
+  const collision=notes.value.some(n=>n.system_index===system&&n.staff_index===activeStaff&&n.layer_id===selectedLayer.value&&start_tick<n.start_tick+durationTicks(n.duration)&&n.start_tick<start_tick+durationTicks(duration.value))
+  if(collision){error.value='Esa voz ya tiene una nota en ese intervalo. Prueba otra posición o cambia de voz.';return}
+  const localId='pending-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+  const optimistic:BoardNote={id:localId,board_id:board.value.id,...candidate,slot:beat,author_id:userId.value,author_nickname:nickname.value||'Docente'}
+  error.value='';notes.value=[...notes.value,optimistic];selectedNoteId.value=localId
   try{
-    await boardRequest('addNote',{note:{system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,slot,step,duration:duration.value}})
-    await refreshSnapshot()
-  }catch(e){error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
-  finally{busy.value=false}
+    const result=await boardRequest('addNote',{note:candidate})
+    notes.value=notes.value.map(n=>n.id===localId?result.note as BoardNote:n)
+    selectedNoteId.value=(result.note as BoardNote).id
+  }catch(e){notes.value=notes.value.filter(n=>n.id!==localId);selectedNoteId.value='';error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
+}
+async function updateNote(note:BoardNote,changes:Partial<Pick<BoardNote,'step'|'duration'>>){
+  if(!canDelete(note)||!credential.value)return
+  const updated={...note,...changes}
+  const collision=notes.value.some(n=>n.id!==note.id&&n.system_index===note.system_index&&n.staff_index===note.staff_index&&n.layer_id===note.layer_id&&updated.start_tick<n.start_tick+durationTicks(n.duration)&&n.start_tick<updated.start_tick+durationTicks(updated.duration))
+  if(collision){error.value='El cambio ocuparía el tiempo de otra nota de esta voz.';return}
+  notes.value=notes.value.map(n=>n.id===note.id?updated:n);error.value=''
+  try{
+    const result=await boardRequest('updateNote',{noteId:note.id,note:{system_index:note.system_index,staff_index:note.staff_index,layer_id:note.layer_id,start_tick:note.start_tick,step:updated.step,duration:updated.duration}})
+    notes.value=notes.value.map(n=>n.id===note.id?result.note as BoardNote:n)
+  }catch(e){notes.value=notes.value.map(n=>n.id===note.id?note:n);error.value=e instanceof Error?e.message:'No se pudo editar la nota.'}
+}
+function setDuration(value:BoardNote['duration']){
+  duration.value=value
+  const selected=notes.value.find(n=>n.id===selectedNoteId.value)
+  if(selected)void updateNote(selected,{duration:value})
+}
+function changeSelectedPitch(delta:number){
+  const selected=notes.value.find(n=>n.id===selectedNoteId.value)
+  if(selected)void updateNote(selected,{step:Math.max(-4,Math.min(16,selected.step+delta))})
 }
 async function deleteNote(note:BoardNote){
   if(!canDelete(note)||!credential.value)return
-  try{await boardRequest('deleteNote',{noteId:note.id});await refreshSnapshot()}
-  catch(e){error.value=e instanceof Error?e.message:'No se pudo borrar la nota.'}
+  const previous=notes.value;notes.value=notes.value.filter(n=>n.id!==note.id);selectedNoteId.value=''
+  try{await boardRequest('deleteNote',{noteId:note.id})}
+  catch(e){notes.value=previous;error.value=e instanceof Error?e.message:'No se pudo borrar la nota.'}
+}
+function handleKeydown(event:KeyboardEvent){
+  if(event.target instanceof HTMLElement&&['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return
+  if(!selectedNoteId.value)return
+  if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();changeSelectedPitch(event.key==='ArrowUp'?1:-1)}
 }
 async function closeBoard(){
   if(!isTeacher.value||!credential.value)return
@@ -145,13 +180,18 @@ async function closeBoard(){
   finally{busy.value=false}
 }
 function xmlEscape(value:string){return value.replace(/[<>&"']/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[ch]??ch))}
+function restXml(gap:number,voice:number,staff:number){
+  let remaining=gap,out=''
+  for(const beats of [4,2,1])while(remaining>=beats){const type=beats===4?'whole':beats===2?'half':'quarter';out+=`<note><rest/><duration>${beats*4}</duration><voice>${voice}</voice><type>${type}</type><staff>${staff+1}</staff></note>`;remaining-=beats}
+  return out
+}
 
 function downloadMusicXml(){
   if(!board.value||!notes.value.length){error.value='La pizarra todavía no tiene notas para exportar.';return}
   const current=board.value
   const staffCount=current.staff_type==='grand'?2:1
-  const globalSlot=(n:BoardNote)=>n.system_index*17+n.slot
-  const maxBeat=Math.max(...notes.value.map(n=>globalSlot(n)+({whole:4,half:2,quarter:1}[n.duration])))
+  const globalBeat=(n:BoardNote)=>n.system_index*16+n.start_tick/4
+  const maxBeat=Math.max(...notes.value.map(n=>globalBeat(n)+({whole:4,half:2,quarter:1}[n.duration])))
   const measureCount=Math.max(1,Math.ceil(maxBeat/4))
   const tracks=Array.from({length:staffCount},(_,staff)=>current.layers.map(layer=>({staff,layer}))).flat()
   const divisions=4
@@ -164,8 +204,8 @@ function downloadMusicXml(){
     return {letter:letters[((absolute%7)+7)%7],octave}
   }
   const noteXml=(note:BoardNote,staff:number,voice:number,measureStart:number)=>{
-    const local=note.system_index*17+note.slot-measureStart
-    const beats=Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-local)
+    const local=globalBeat(note)-measureStart
+    const beats=({whole:4,half:2,quarter:1}[note.duration])
     const p=pitch(note.step,staff)
     const type=note.duration==='whole'?'whole':note.duration==='half'?'half':'quarter'
     return `<note><pitch><step>${p.letter}</step><octave>${p.octave}</octave></pitch><duration>${beats*divisions}</duration><voice>${voice}</voice><type>${type}</type><stem>${note.layer_id===1?'up':'down'}</stem><staff>${staff+1}</staff></note>`
@@ -175,16 +215,16 @@ function downloadMusicXml(){
     let body=mi===0?`<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>${staffCount}</staves>${Array.from({length:staffCount},(_,s)=>current.staff_type==='bass'&&staffCount===1?'<clef><sign>F</sign><line>4</line></clef>':current.staff_type==='grand'&&s===1?'<clef number="2"><sign>F</sign><line>4</line></clef>':'<clef'+(staffCount===2?' number="1"':'')+'><sign>G</sign><line>2</line></clef>').join('')}</attributes>`:''
     tracks.forEach((track,ti)=>{
       const voice=track.staff*2+track.layer.id
-      const events=notes.value.filter(n=>n.staff_index===track.staff&&n.layer_id===track.layer.id&&globalSlot(n)>=start&&globalSlot(n)<start+4).sort((a,b)=>a.slot-b.slot)
+      const events=notes.value.filter(n=>n.staff_index===track.staff&&n.layer_id===track.layer.id&&globalBeat(n)>=start&&globalBeat(n)<start+4).sort((a,b)=>globalBeat(a)-globalBeat(b))
       let cursor=0
       for(const note of events){
-        const onset=globalSlot(note)-start
-        if(onset>cursor)body+=`<note><rest/><duration>${(onset-cursor)*divisions}</duration><voice>${voice}</voice><type>${onset-cursor>=4?'whole':onset-cursor>=2?'half':'quarter'}</type><staff>${track.staff+1}</staff></note>`
+        const onset=globalBeat(note)-start
+        if(onset>cursor)body+=restXml(onset-cursor,voice,track.staff)
         else if(onset<cursor)body+=`<backup><duration>${(cursor-onset)*divisions}</duration></backup>`
         body+=noteXml(note,track.staff,voice,start)
         cursor=onset+Math.min(({whole:4,half:2,quarter:1}[note.duration]),4-onset)
       }
-      if(cursor<4)body+=`<note><rest/><duration>${(4-cursor)*divisions}</duration><voice>${voice}</voice><type>${4-cursor>=4?'whole':4-cursor>=2?'half':'quarter'}</type><staff>${track.staff+1}</staff></note>`
+      if(cursor<4)body+=restXml(4-cursor,voice,track.staff)
       if(ti<tracks.length-1)body+=`<backup><duration>16</duration></backup>`
     })
     return `<measure number="${mi+1}">${body}</measure>`
@@ -210,6 +250,7 @@ async function copyLink(){
   catch{message.value=link}
 }
 onMounted(async()=>{
+  window.addEventListener('keydown',handleKeydown)
   if(!isSupabaseConfigured)return
   const {data}=await requireSupabase().auth.getSession()
   if(!credential.value)userId.value=data.session?.user.id??''
@@ -230,7 +271,7 @@ onMounted(async()=>{
     }catch(e){sessionStorage.removeItem(BOARD_TOKEN_KEY);credential.value='';error.value=e instanceof Error?e.message:'La sesión de pizarra ya no está disponible.'}
   }
 })
-onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
+onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer);window.removeEventListener('keydown',handleKeydown)})
 </script>
 
 <template>
@@ -269,13 +310,15 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
     </section>
     <section class="panel mb-4 p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div><p class="text-sm font-black">Herramientas musicales</p><p class="text-xs text-[#718078]">Selecciona una figura y toca una posición del pentagrama.</p></div>
+        <div><p class="text-sm font-black">Herramientas musicales</p><p class="text-xs text-[#718078]">Selecciona una figura y toca el compás. Haz clic en una nota para editarla; doble clic para borrarla.</p></div>
         <div class="flex flex-wrap gap-2">
-          <button v-for="item in durationOptions" :key="item.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="duration===item.id?'border-[#398568] bg-[#edf5ee] text-[#28684f]':'border-[#e2e9e3]'" @click="duration=item.id"><span class="mr-1 text-xl">{{item.glyph}}</span>{{item.label}}</button>
+          <button v-for="item in durationOptions" :key="item.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="duration===item.id?'border-[#398568] bg-[#edf5ee] text-[#28684f]':'border-[#e2e9e3]'" @click="setDuration(item.id)"><span class="mr-1 text-xl">{{item.glyph}}</span>{{item.label}}</button>
         </div>
       </div>
-      <div class="mt-4 flex flex-wrap gap-2">
+      <div class="mt-4 flex flex-wrap items-center gap-2">
         <button v-for="layer in layerOptions" :key="layer.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="selectedLayer===layer.id?'border-[#398568] bg-[#edf5ee]':''" :style="{borderColor:selectedLayer===layer.id?layer.color:undefined,color:layer.color}" @click="selectedLayer=layer.id"><span class="mr-2 inline-block h-2.5 w-2.5 rounded-full" :style="{background:layer.color}"/>{{layer.name}}</button>
+      <button v-if="notes.find(n=>n.id===selectedNoteId)&&canDelete(notes.find(n=>n.id===selectedNoteId)!)" class="secondary border-[#e2b9b2] text-[#963f36]" @click="deleteNote(notes.find(n=>n.id===selectedNoteId)!)"><Trash2 :size="15"/> Borrar seleccionada</button>
+      <span v-if="selectedNoteId" class="text-xs text-[#718078]">Nota seleccionada: ↑ ↓ cambia altura · figuras cambia duración</span>
       </div>
     </section>
     <section v-for="system in board.system_count" :key="system" class="panel mb-4 overflow-hidden p-3 sm:p-5">
@@ -284,17 +327,18 @@ onUnmounted(()=>{if(pollTimer)clearInterval(pollTimer)})
         <rect x="0" y="0" width="900" :height="svgHeight" fill="#fff"/>
         <g v-for="staff in staffIndexes" :key="staff">
           <g v-for="line in 5" :key="line" stroke="#52645b" stroke-width="1.4"><line x1="80" :y1="42+staff*140+(line-1)*10" x2="875" :y2="42+staff*140+(line-1)*10"/></g>
+          <g stroke="#9aa79f" stroke-width="1.4"><line v-for="bar in 5" :key="bar" :x1="130+(bar-1)*168" :x2="130+(bar-1)*168" :y1="42+staff*140" :y2="82+staff*140"/></g>
           <text x="13" :y="88+staff*140" font-size="66" fill="#273b32">{{staffGlyph(staff)}}</text>
           <text x="80" :y="32+staff*140" font-size="11" fill="#849188">{{staffLabel(staff)}}</text>
-          <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
-            <ellipse :cx="noteX(note)" :cy="staffBottom(staff)-note.step*5" rx="7.5" ry="5.2" :fill="note.duration==='quarter'?layerColor(note.layer_id):'#fff'" :stroke="layerColor(note.layer_id)" stroke-width="2" :transform="'rotate(-18 '+noteX(note)+' '+noteY(note)+')'"/>
+          <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="selectNote(note)" @dblclick.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
+            <ellipse :cx="noteX(note)" :cy="staffBottom(staff)-note.step*5" rx="7.5" ry="5.2" :fill="note.duration==='quarter'?layerColor(note.layer_id):'#fff'" :stroke="layerColor(note.layer_id)"  :stroke-width="selectedNoteId===note.id?3:2" :transform="'rotate(-18 '+noteX(note)+' '+noteY(note)+')'"/>
             <line v-if="note.duration!=='whole'" :x1="noteX(note)+(note.layer_id===1?7:-7)" :x2="noteX(note)+(note.layer_id===1?7:-7)" :y1="noteY(note)" :y2="noteY(note)+(note.layer_id===1?-34:34)" :stroke="layerColor(note.layer_id)" stroke-width="2"/>
             <title>{{note.author_nickname}} · {{note.duration}} · {{layerOptions.find(l=>l.id===note.layer_id)?.name}}</title>
           </g>
         </g>
       </svg>
     </section>
-    <p class="mb-6 text-center text-xs text-[#829087]">Para borrar una nota, tócala de nuevo si la colocaste tú. El docente puede borrar cualquier nota.</p>
+    <p class="mb-6 text-center text-xs text-[#829087]">Las barras dividen cuatro compases de 4/4 por sistema. Selecciona una nota para editarla; doble clic o el botón de papelera para borrarla.</p>
     <p v-if="message||error" class="panel p-3 text-sm" :class="error?'text-[#9b4f3c]':'text-[#37644f]'">{{error||message}}</p>
   </template>
   <section v-else-if="code&&!board" class="panel mx-auto max-w-lg p-5 sm:p-7">
