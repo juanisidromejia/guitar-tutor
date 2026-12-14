@@ -36,3 +36,4 @@ export function getAdventureSupabase() {
   }
   return adventureClient
 }
+
