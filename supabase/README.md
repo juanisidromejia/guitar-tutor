@@ -43,3 +43,12 @@ El banco de aula contiene 60 preguntas: 20 principiantes, 20 intermedias y 20 av
 
 ## Nota sobre la evaluación individual existente
 La ruta `/evaluacion` que ya tenía Guitar Tutor continúa siendo una prueba local del navegador. Su banco de respuestas forma parte del código del cliente y no debe usarse como examen supervisado o de alto impacto. Las sesiones nuevas califican en el servidor y no exponen la columna `correct_answer` en las consultas de estudiantes.
+
+
+## Pizarra musical colaborativa temporal
+
+La pizarra colaborativa no crea cuentas para estudiantes. El docente entra con su sesión habitual; el servidor valida esa sesión y emite credenciales temporales firmadas para cada participante. Las notas y participantes se guardan únicamente mientras la pizarra está activa y se eliminan al finalizarla. Los estudiantes entran con código y nickname; no se habilita Supabase Anonymous Auth.
+
+Antes de desplegar esta versión, configura en Vercel las variables **server-only** `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MUSIC_BOARD_TOKEN_SECRET` y `CRON_SECRET`. Genera dos secretos aleatorios distintos y largos para `MUSIC_BOARD_TOKEN_SECRET` y `CRON_SECRET`. Nunca uses el prefijo `VITE_` para la service-role key ni la expongas al navegador. La migración `202612140002_temporary_music_whiteboard.sql` crea tablas privadas sin acceso directo para `anon` ni `authenticated`; todas las operaciones pasan por `api/music-board.ts`.
+
+La sincronización usa consultas ligeras cada 2,5 segundos, no Postgres Changes públicos. Vercel ejecuta una limpieza cada 15 minutos y elimina pizarras caducadas o sin actividad durante dos horas. El docente también puede finalizar la pizarra desde la propia pantalla, lo que elimina inmediatamente sus notas y participantes. La descarga MusicXML se genera localmente en el navegador.
