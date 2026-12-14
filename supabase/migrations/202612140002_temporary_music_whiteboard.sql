@@ -66,7 +66,7 @@ create or replace function public.collab_music_board_snapshot(
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 declare
   v_board public.collab_music_boards;
   v_notes jsonb;
@@ -97,7 +97,7 @@ begin
 
   return jsonb_build_object('board',to_jsonb(v_board),'notes',v_notes,'participants',v_people);
 end;
-$;
+$$;
 revoke all on function public.collab_music_board_snapshot(uuid,uuid,text,text) from public, anon, authenticated;
 grant execute on function public.collab_music_board_snapshot(uuid,uuid,text,text) to service_role;
 
