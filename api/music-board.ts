@@ -98,14 +98,37 @@ export default async function handler(req:Req,res:Res){
       res.status(200).json(data);return
     }
     const {claims,board,person}=await participant(req)
-    if(action==='addNote'){
+    if(action==='addNote'||action==='updateNote'){
       const b=req.body,n=b.note||{},layers=board.layers as Array<{id:number}>
-      const {count:noteCount,error:countError}=await client.from('collab_music_board_notes').select('id',{count:'exact',head:true}).eq('board_id',board.id)
-      if(countError)throw countError
-      if((noteCount??0)>=500){fail(res,409,'La pizarra alcanzó el límite de 500 notas.');return}
-      const valid=Number.isInteger(n.system_index)&&n.system_index>=0&&n.system_index<board.system_count&&Number.isInteger(n.staff_index)&&n.staff_index>=0&&n.staff_index<(board.staff_type==='grand'?2:1)&&Number.isInteger(n.layer_id)&&layers.some(l=>l.id===n.layer_id)&&Number.isInteger(n.slot)&&n.slot>=0&&n.slot<=16&&Number.isInteger(n.step)&&n.step>=-4&&n.step<=16&&['whole','half','quarter'].includes(n.duration)
+      const valid=Number.isInteger(n.system_index)&&n.system_index>=0&&n.system_index<board.system_count&&Number.isInteger(n.staff_index)&&n.staff_index>=0&&n.staff_index<(board.staff_type==='grand'?2:1)&&Number.isInteger(n.layer_id)&&layers.some(l=>l.id===n.layer_id)&&Number.isInteger(n.start_tick)&&n.start_tick>=0&&n.start_tick<=60&&n.start_tick%4===0&&Number.isInteger(n.step)&&n.step>=-4&&n.step<=16&&['whole','half','quarter'].includes(n.duration)
       if(!valid){fail(res,400,'La posición o figura musical no es válida.');return}
-      const {data,error}=await client.from('collab_music_board_notes').insert({board_id:board.id,system_index:n.system_index,staff_index:n.staff_index,layer_id:n.layer_id,slot:n.slot,step:n.step,duration:n.duration,author_id:claims.participantId,author_nickname:person.nickname}).select('*').single()
+      const durationTicks=({whole:16,half:8,quarter:4} as Record<string,number>)[n.duration]
+      const beat=n.start_tick/4
+      if(beat%4+durationTicks/4>4){fail(res,409,'La figura no cabe antes de la siguiente barra de compás. Colócala en el compás siguiente o elige una figura más corta.');return}
+      let editing:any=null
+      if(action==='updateNote'){
+        const noteId=String(b.noteId||'')
+        const {data,error}=await client.from('collab_music_board_notes').select('*').eq('id',noteId).eq('board_id',board.id).maybeSingle()
+        if(error)throw error
+        if(!data){fail(res,404,'La nota que intentas editar ya no existe.');return}
+        if(claims.role!=='teacher'&&data.author_id!==claims.participantId){fail(res,403,'Solo puedes editar las notas que has colocado.');return}
+        editing=data
+      }
+      const {data:existing,error:existingError}=await client.from('collab_music_board_notes').select('id,system_index,staff_index,layer_id,start_tick,duration').eq('board_id',board.id)
+      if(existingError)throw existingError
+      if(action==='addNote'&&(existing?.length??0)>=500){fail(res,409,'La pizarra alcanzó el límite de 500 notas.');return}
+      const overlaps=(existing??[]).some((other:any)=>{
+        if(other.id===editing?.id||other.system_index!==n.system_index||other.staff_index!==n.staff_index||other.layer_id!==n.layer_id)return false
+        const otherDuration=({whole:16,half:8,quarter:4} as Record<string,number>)[other.duration]??4
+        return n.start_tick<other.start_tick+otherDuration&&other.start_tick<n.start_tick+durationTicks
+      })
+      if(overlaps){fail(res,409,'Esa voz ya tiene una nota sonando en ese momento. Selecciona otra posición rítmica o cambia de voz.');return}
+      if(action==='addNote'){
+        const {data,error}=await client.from('collab_music_board_notes').insert({board_id:board.id,system_index:n.system_index,staff_index:n.staff_index,layer_id:n.layer_id,slot:n.start_tick/4,start_tick:n.start_tick,step:n.step,duration:n.duration,author_id:claims.participantId,author_nickname:person.nickname}).select('*').single()
+        if(error)throw error
+        res.status(200).json({note:data});return
+      }
+      const {data,error}=await client.from('collab_music_board_notes').update({start_tick:n.start_tick,slot:n.start_tick/4,step:n.step,duration:n.duration}).eq('id',editing.id).eq('board_id',board.id).select('*').single()
       if(error)throw error
       res.status(200).json({note:data});return
     }
