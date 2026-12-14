@@ -27,13 +27,13 @@ async function teacher(req:Req){
 async function participant(req:Req){
   const claims=verify(bearer(req));if(!claims)throw new Error('La sesión de pizarra caducó. Vuelve a entrar con el código.')
   const client=db()
-  const {data,error}=await client.from('collab_music_board_participants').select('id,board_id,role,token_hash').eq('id',claims.participantId).eq('board_id',claims.boardId).maybeSingle()
+  const {data,error}=await client.from('collab_music_board_participants').select('id,board_id,role,token_hash,nickname').eq('id',claims.participantId).eq('board_id',claims.boardId).maybeSingle()
   if(error||!data)throw new Error('La participación ya no está activa.')
   const hash=createHmac('sha256',TOKEN_SECRET).update(bearer(req)).digest('hex')
   if(hash!==data.token_hash||data.role!==claims.role)throw new Error('Credencial de pizarra no válida.')
   const {data:board,error:boardError}=await client.from('collab_music_boards').select('*').eq('id',claims.boardId).gt('expires_at',new Date().toISOString()).maybeSingle()
   if(boardError||!board)throw new Error('La pizarra ha finalizado o caducado.')
-  return {claims,client,board}
+  return {claims,client,board,person:data}
 }
 const cleanNickname=(value:unknown)=>typeof value==='string'?value.trim().slice(0,24):''
 export default async function handler(req:Req,res:Res){
@@ -60,9 +60,7 @@ export default async function handler(req:Req,res:Res){
       const code=randomBytes(5).toString('hex').slice(0,6).toUpperCase()
       const {data:board,error}=await client.from('collab_music_boards').insert({code,owner_id:user.id,title,staff_type:staffType,system_count:systemCount,layers}).select('*').single()
       if(error)throw error
-      const rawToken=randomBytes(32).toString('base64url')
-      const tokenHash=createHmac('sha256',TOKEN_SECRET).update(rawToken).digest('hex')
-      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname:'Docente',role:'teacher',token_hash:tokenHash}).select('id').single()
+      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname:'Docente',role:'teacher',token_hash:'pending'}).select('id').single()
       if(personError)throw personError
       const credential=sign({boardId:board.id,participantId:person.id,role:'teacher',exp:Date.now()+8*60*60*1000})
       const storedHash=createHmac('sha256',TOKEN_SECRET).update(credential).digest('hex')
@@ -75,10 +73,7 @@ export default async function handler(req:Req,res:Res){
       if(!/^[A-Z0-9]{6}$/.test(code)||nickname.length<1){fail(res,400,'Comprueba el código y escribe un nickname de 1 a 24 caracteres.');return}
       const {data:board,error}=await client.from('collab_music_boards').select('*').eq('code',code).gt('expires_at',new Date().toISOString()).maybeSingle()
       if(error)throw error;if(!board){fail(res,404,'No existe una pizarra activa con ese código.');return}
-      const rawToken=randomBytes(32).toString('base64url')
-      const credential=sign({boardId:board.id,participantId:'pending',role:'student',exp:Date.now()+8*60*60*1000})
-      const tokenHash=createHmac('sha256',TOKEN_SECRET).update(credential).digest('hex')
-      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname,role:'student',token_hash:tokenHash}).select('id').single()
+      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname,role:'student',token_hash:'pending'}).select('id').single()
       if(personError)throw personError
       const studentCredential=sign({boardId:board.id,participantId:person.id,role:'student',exp:Date.now()+8*60*60*1000})
       const studentHash=createHmac('sha256',TOKEN_SECRET).update(studentCredential).digest('hex')
@@ -87,7 +82,7 @@ export default async function handler(req:Req,res:Res){
       await client.from('collab_music_boards').update({last_activity_at:new Date().toISOString()}).eq('id',board.id)
       res.status(200).json({board,token:studentCredential,participantId:person.id,role:'student'});return
     }
-    const {claims,board}=await participant(req)
+    const {claims,board,person}=await participant(req)
     if(action==='snapshot'){
       const now=new Date().toISOString()
       const [{data:notes,error:notesError},{data:people,error:peopleError}]=await Promise.all([
@@ -105,7 +100,7 @@ export default async function handler(req:Req,res:Res){
       const b=req.body,n=b.note||{},layers=board.layers as Array<{id:number}>
       const valid=Number.isInteger(n.system_index)&&n.system_index>=0&&n.system_index<board.system_count&&Number.isInteger(n.staff_index)&&n.staff_index>=0&&n.staff_index<(board.staff_type==='grand'?2:1)&&Number.isInteger(n.layer_id)&&layers.some(l=>l.id===n.layer_id)&&Number.isInteger(n.slot)&&n.slot>=0&&n.slot<=16&&Number.isInteger(n.step)&&n.step>=-4&&n.step<=16&&['whole','half','quarter'].includes(n.duration)
       if(!valid){fail(res,400,'La posición o figura musical no es válida.');return}
-      const {data,error}=await client.from('collab_music_board_notes').insert({board_id:board.id,system_index:n.system_index,staff_index:n.staff_index,layer_id:n.layer_id,slot:n.slot,step:n.step,duration:n.duration,author_id:claims.participantId,author_nickname:cleanNickname(nicknameFrom(board,claims.participantId))||'Participante'}).select('*').single()
+      const {data,error}=await client.from('collab_music_board_notes').insert({board_id:board.id,system_index:n.system_index,staff_index:n.staff_index,layer_id:n.layer_id,slot:n.slot,step:n.step,duration:n.duration,author_id:claims.participantId,author_nickname:person.nickname}).select('*').single()
       if(error)throw error
       res.status(200).json({note:data});return
     }
@@ -130,8 +125,4 @@ export default async function handler(req:Req,res:Res){
     const status=/sesión|credencial|autorizada|inicia sesión|participación/i.test(message)?401:500
     fail(res,status,message)
   }
-}
-async function nicknameFrom(board:{id:string},participantId:string){
-  const {data}=await db().from('collab_music_board_participants').select('nickname').eq('id',participantId).eq('board_id',board.id).maybeSingle()
-  return data?.nickname||''
 }
