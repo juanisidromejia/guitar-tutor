@@ -21,7 +21,10 @@ async function teacher(req:Req){
   const token=bearer(req);if(!token)throw new Error('Inicia sesión como docente para crear o cerrar una pizarra.')
   const client=createClient(SUPABASE_URL,ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
   const {data,error}=await client.auth.getUser(token)
-  if(error||!data.user||data.user.is_anonymous||data.user.email?.toLowerCase()!==TEACHER_EMAIL)throw new Error('Esta cuenta no está autorizada para administrar pizarras.')
+  if(error)throw new Error(`No se pudo validar la sesión docente con Supabase (HTTP ${error.status??'?' }): ${error.message}`)
+  if(!data.user)throw new Error('Supabase no devolvió un usuario para la sesión docente. Cierra sesión y vuelve a ingresar.')
+  if(data.user.is_anonymous)throw new Error('La sesión actual es anónima; inicia sesión con tu cuenta docente.')
+  if(data.user.email?.toLowerCase()!==TEACHER_EMAIL)throw new Error(`El correo autenticado no coincide con el autorizado para administrar pizarras (${data.user.email??'sin correo'}).`)
   return data.user
 }
 async function participant(req:Req){
