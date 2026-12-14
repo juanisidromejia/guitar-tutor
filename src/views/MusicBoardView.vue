@@ -1,0 +1,207 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Copy, Music2, Users, Trash2 } from 'lucide-vue-next'
+import { isSupabaseConfigured, requireSupabase } from '../services/supabase'
+
+type Layer = { id: number; name: string; color: string }
+type Board = {
+  id: string; code: string; title: string; staff_type: 'treble'|'bass'|'grand'
+  system_count: number; layers: Layer[]; owner_id: string; status: string
+}
+type BoardNote = {
+  id: string; board_id: string; system_index: number; staff_index: number
+  layer_id: number; slot: number; step: number; duration: 'whole'|'half'|'quarter'
+  author_id: string; author_nickname: string
+}
+const route=useRoute(),router=useRouter()
+const code=ref(String(route.params.code||'').trim().toUpperCase())
+const nickname=ref(''),title=ref('Pizarra musical')
+const staffType=ref<'treble'|'bass'|'grand'>('treble')
+const systemCount=ref(1),layerCount=ref(2),selectedLayer=ref(1)
+const duration=ref<'whole'|'half'|'quarter'>('quarter')
+const board=ref<Board|null>(null),notes=ref<BoardNote[]>([])
+const participantId=ref(''),userId=ref(''),role=ref<'teacher'|'student'|''>('')
+const participants=ref<string[]>([]),busy=ref(false),error=ref(''),message=ref('')
+const isTeacher=computed(()=>role.value==='teacher')
+const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
+const svgHeight=computed(()=>staffTotal.value===2?290:150)
+const layerOptions=computed(()=>board.value?.layers??[])
+let channel:any=null
+const staffIndexes=computed(()=>Array.from({length:staffTotal.value},(_,i)=>i))
+const layerColor=(id:number)=>board.value?.layers.find(x=>x.id===id)?.color??'#2878c8'
+const staffLabel=(i:number)=>board.value?.staff_type==='grand'?(i===0?'Clave de sol':'Clave de fa'):board.value?.staff_type==='bass'?'Clave de fa':'Clave de sol'
+const staffGlyph=(i:number)=>staffLabel(i)==='Clave de fa'?'𝄢':'𝄞'
+function notesFor(system:number,staff:number){return notes.value.filter(n=>n.system_index===system&&n.staff_index===staff)}
+function noteX(note:BoardNote){return 112+note.slot*44}
+function staffBottom(staff:number){return 82+staff*140}
+function noteY(note:BoardNote){return staffBottom(note.staff_index)-note.step*5}
+function canDelete(note:BoardNote){return isTeacher.value||note.author_id===userId.value}
+async function createBoard(){
+  busy.value=true;error.value='';message.value=''
+  try{
+    const layers:Layer[]=[{id:1,name:'Mano derecha',color:'#2878c8'}]
+    if(layerCount.value===2)layers.push({id:2,name:'Mano izquierda',color:'#23966b'})
+    const {data,error:e}=await requireSupabase().rpc('create_music_board',{
+      p_title:title.value.trim(),p_staff_type:staffType.value,p_system_count:systemCount.value,p_layers:layers
+    })
+    if(e)throw e
+    const result=data as {board:Board}
+    await router.push('/pizarra/'+result.board.code)
+  }catch(e){error.value=e instanceof Error?e.message:'No se pudo crear la pizarra.'}
+  finally{busy.value=false}
+}
+async function joinBoard(){
+  busy.value=true;error.value=''
+  try{
+    const db=requireSupabase()
+    let {data:auth}=await db.auth.getSession()
+    if(!auth.session){
+      const {error:e}=await db.auth.signInAnonymously()
+      if(e)throw e
+      const refreshed=await db.auth.getSession();auth=refreshed.data
+    }
+    if(!auth.session)throw new Error('No se pudo iniciar la sesión de participante.')
+    userId.value=auth.session.user.id
+    const {data,error:e}=await db.rpc('join_music_board',{p_code:code.value,p_nickname:nickname.value.trim()||'Estudiante'})
+    if(e)throw e
+    const result=data as {board:Board;participant_id:string;role:'teacher'|'student'}
+    board.value=result.board;participantId.value=result.participant_id;role.value=result.role
+    const {data:initial,error:loadError}=await db.from('music_board_notes').select('*').eq('board_id',result.board.id).order('created_at')
+    if(loadError)throw loadError
+    notes.value=(initial??[]) as BoardNote[]
+    subscribe()
+  }catch(e){error.value=e instanceof Error?e.message:'No se pudo ingresar a la pizarra.'}
+  finally{busy.value=false}
+}
+function subscribe(){
+  if(!board.value)return
+  const db=requireSupabase()
+  channel=db.channel('music-board:'+board.value.id)
+    .on('postgres_changes',{event:'*',schema:'public',table:'music_board_notes',filter:'board_id=eq.'+board.value.id},payload=>{
+      if(payload.eventType==='INSERT'){
+        const item=payload.new as BoardNote
+        if(!notes.value.some(n=>n.id===item.id))notes.value=[...notes.value,item]
+      }else if(payload.eventType==='DELETE'){
+        const item=payload.old as BoardNote
+        notes.value=notes.value.filter(n=>n.id!==item.id)
+      }
+    })
+    .on('presence',{event:'sync'},()=>{
+      const state=channel.presenceState() as Record<string,Array<{nickname?:string}>>
+      participants.value=Object.values(state).flat().map(p=>p.nickname||'Estudiante')
+    })
+    .subscribe(async(status:string)=>{
+      if(status==='SUBSCRIBED'){
+        await channel.track({nickname:nickname.value.trim()||'Docente',joined_at:new Date().toISOString()})
+      }
+    })
+}
+async function placeNote(event:MouseEvent,system:number,staff:number){
+  if(!board.value||!userId.value)return
+  const svg=event.currentTarget as SVGSVGElement
+  const rect=svg.getBoundingClientRect()
+  const x=(event.clientX-rect.left)/rect.width*900
+  const y=(event.clientY-rect.top)/rect.height*svgHeight.value
+  const bottom=staffBottom(staff)
+  const slot=Math.max(0,Math.min(16,Math.round((x-112)/44)))
+  const step=Math.max(-4,Math.min(16,Math.round((bottom-y)/5)))
+  busy.value=true;error.value=''
+  try{
+    const {error:e}=await requireSupabase().from('music_board_notes').insert({
+      board_id:board.value.id,system_index:system,staff_index:staff,layer_id:selectedLayer.value,
+      slot,step,duration:duration.value,author_id:userId.value,author_nickname:nickname.value.trim()||'Docente'
+    })
+    if(e)throw e
+  }catch(e){error.value=e instanceof Error?e.message:'No se pudo colocar la nota.'}
+  finally{busy.value=false}
+}
+async function deleteNote(note:BoardNote){
+  if(!canDelete(note))return
+  const {error:e}=await requireSupabase().from('music_board_notes').delete().eq('id',note.id)
+  if(e)error.value=e.message
+}
+async function copyCode(){
+  try{await navigator.clipboard.writeText(code.value);message.value='Código copiado.'}
+  catch{message.value='Código: '+code.value}
+}
+onMounted(async()=>{
+  if(!isSupabaseConfigured)return
+  if(code.value){await joinBoard();return}
+  const {data}=await requireSupabase().auth.getSession()
+  userId.value=data.session?.user.id??''
+})
+onUnmounted(()=>{if(channel&&isSupabaseConfigured)requireSupabase().removeChannel(channel)})
+</script>
+
+<template>
+<div class="page">
+  <header class="mb-5 flex items-center gap-3">
+    <RouterLink to="/docente/sesiones" class="secondary"><ArrowLeft :size="17"/></RouterLink>
+    <div><p class="eyebrow">Trabajo colaborativo</p><h1 class="text-2xl font-black sm:text-3xl">Pizarra musical</h1></div>
+  </header>
+  <section v-if="!isSupabaseConfigured" class="panel p-6"><h2 class="text-xl font-black">Pizarra no configurada</h2><p class="mt-2 text-sm text-[#718078]">Es necesario conectar Supabase para crear una pizarra compartida.</p></section>
+  <section v-else-if="!code" class="panel mx-auto max-w-2xl p-5 sm:p-7">
+    <h2 class="text-xl font-black">Crear una pizarra compartida</h2>
+    <p class="mt-2 text-sm text-[#718078]">Configura el material musical y comparte el código con tus estudiantes.</p>
+    <div v-if="!userId" class="mt-4 rounded-xl bg-[#fff6e8] p-4 text-sm text-[#805b2c]">Para crear una pizarra, primero inicia sesión en el <RouterLink class="font-bold underline" to="/docente/sesiones">panel docente</RouterLink>.</div>
+    <form class="mt-5 space-y-4" @submit.prevent="createBoard">
+      <label class="block text-sm font-bold">Nombre de la actividad<input v-model="title" maxlength="80" required class="mt-1 w-full rounded-xl border border-[#dce6dd] px-3 py-3"/></label>
+      <div><p class="mb-2 text-sm font-bold">Tipo de pentagrama</p>
+        <div class="grid gap-2 sm:grid-cols-3">
+          <label v-for="option in [{value:'treble',name:'Clave de sol',symbol:'𝄞'},{value:'bass',name:'Clave de fa',symbol:'𝄢'},{value:'grand',name:'Gran pentagrama',symbol:'𝄞 𝄢'}]" :key="option.value" class="flex cursor-pointer flex-col items-center rounded-xl border p-3 text-center" :class="staffType===option.value?'border-[#398568] bg-[#f0f7f1]':'border-[#e2e9e3]'">
+            <input v-model="staffType" type="radio" :value="option.value" class="sr-only"/>
+            <span class="text-3xl">{{option.symbol}}</span><b class="mt-1 text-sm">{{option.name}}</b>
+          </label>
+        </div>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm font-bold">Número de sistemas<select v-model.number="systemCount" class="mt-1 w-full rounded-xl border border-[#dce6dd] bg-white px-3 py-3"><option :value="1">1 sistema</option><option :value="2">2 sistemas</option><option :value="3">3 sistemas</option><option :value="4">4 sistemas</option></select></label>
+        <label class="block text-sm font-bold">Capas de escritura<select v-model.number="layerCount" class="mt-1 w-full rounded-xl border border-[#dce6dd] bg-white px-3 py-3"><option :value="1">1 capa</option><option :value="2">2 capas</option></select></label>
+      </div>
+      <button class="primary w-full justify-center" :disabled="busy||!userId"><Music2 :size="17"/>{{busy?'Creando…':'Crear pizarra y generar código'}}</button>
+    </form>
+    <p v-if="error" class="mt-3 rounded-xl bg-[#fff1ed] p-3 text-sm text-[#9b4f3c]">{{error}}</p>
+  </section>
+  <template v-else-if="board">
+    <section class="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+      <div><p class="eyebrow">Código para compartir</p><div class="flex items-center gap-2"><h2 class="text-2xl font-black tracking-[.16em]">{{board.code}}</h2><button class="secondary" title="Copiar código" @click="copyCode"><Copy :size="16"/></button></div><p class="mt-1 text-sm text-[#718078]">{{board.title}} · {{board.staff_type==='grand'?'Gran pentagrama':board.staff_type==='bass'?'Clave de fa':'Clave de sol'}}</p></div>
+      <div class="text-right"><p class="flex items-center justify-end gap-1 text-sm font-bold text-[#34795d]"><Users :size="16"/>{{participants.length}} conectados</p><p class="text-xs text-[#718078]">{{isTeacher?'Docente':'Participante'}}</p></div>
+    </section>
+    <section class="panel mb-4 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div><p class="text-sm font-black">Herramientas musicales</p><p class="text-xs text-[#718078]">Selecciona una figura y toca una posición del pentagrama.</p></div>
+        <div class="flex flex-wrap gap-2">
+          <button v-for="item in [{id:'whole',label:'Redonda',glyph:'𝅝'},{id:'half',label:'Blanca',glyph:'𝅗𝅥'},{id:'quarter',label:'Negra',glyph:'♩'}]" :key="item.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="duration===item.id?'border-[#398568] bg-[#edf5ee] text-[#28684f]':'border-[#e2e9e3]'" @click="duration=item.id"><span class="mr-1 text-xl">{{item.glyph}}</span>{{item.label}}</button>
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button v-for="layer in layerOptions" :key="layer.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="selectedLayer===layer.id?'border-[#398568] bg-[#edf5ee]':''" :style="{borderColor:selectedLayer===layer.id?layer.color:undefined,color:layer.color}" @click="selectedLayer=layer.id"><span class="mr-2 inline-block h-2.5 w-2.5 rounded-full" :style="{background:layer.color}"/>{{layer.name}}</button>
+      </div>
+    </section>
+    <section v-for="system in board.system_count" :key="system" class="panel mb-4 overflow-hidden p-3 sm:p-5">
+      <div class="mb-2 flex items-center justify-between"><b class="text-sm">Sistema {{system}}</b><span class="text-xs text-[#829087]">Toca el pentagrama para escribir</span></div>
+      <svg :viewBox="'0 0 900 '+svgHeight" class="w-full touch-manipulation" role="img" :aria-label="'Sistema musical '+system" @click="placeNote($event,system-1,0)">
+        <rect x="0" y="0" width="900" :height="svgHeight" fill="#fff"/>
+        <g v-for="staff in staffIndexes" :key="staff">
+          <g v-for="line in 5" :key="line" stroke="#52645b" stroke-width="1.4"><line x1="80" :y1="42+staff*140+(line-1)*10" x2="875" :y2="42+staff*140+(line-1)*10"/></g>
+          <text x="13" :y="88+staff*140" font-size="66" fill="#273b32">{{staffGlyph(staff)}}</text>
+          <text x="80" :y="32+staff*140" font-size="11" fill="#849188">{{staffLabel(staff)}}</text>
+          <g v-for="note in notesFor(system-1,staff)" :key="note.id" @click.stop="deleteNote(note)" :class="canDelete(note)?'cursor-pointer':''">
+            <ellipse :cx="noteX(note)" :cy="staffBottom(staff)-note.step*5" rx="7.5" ry="5.2" :fill="note.duration==='quarter'?layerColor(note.layer_id):'#fff'" :stroke="layerColor(note.layer_id)" stroke-width="2" :transform="'rotate(-18 '+noteX(note)+' '+noteY(note)+')'"/>
+            <line v-if="note.duration!=='whole'" :x1="noteX(note)+7" :x2="noteX(note)+7" :y1="noteY(note)" :y2="noteY(note)-34" :stroke="layerColor(note.layer_id)" stroke-width="2"/>
+            <title>{{note.author_nickname}} · {{note.duration}} · {{layerOptions.find(l=>l.id===note.layer_id)?.name}}</title>
+          </g>
+        </g>
+      </svg>
+    </section>
+    <p class="mb-6 text-center text-xs text-[#829087]">Para borrar una nota, tócala de nuevo si la colocaste tú. El docente puede borrar cualquier nota.</p>
+    <p v-if="message||error" class="panel p-3 text-sm" :class="error?'text-[#9b4f3c]':'text-[#37644f]'">{{error||message}}</p>
+  </template>
+  <section v-else-if="code&&!board" class="panel mx-auto max-w-lg p-5 sm:p-7">
+    <h2 class="text-xl font-black">Entrar a la pizarra</h2><p class="mt-2 text-sm text-[#718078]">Escribe tu nombre para participar con el grupo.</p>
+    <form class="mt-5 space-y-3" @submit.prevent="joinBoard"><label class="block text-sm font-bold">Código<input v-model="code" required maxlength="8" class="mt-1 w-full rounded-xl border border-[#dce6dd] px-3 py-3 uppercase tracking-widest"/></label><label class="block text-sm font-bold">Tu nombre o nickname<input v-model="nickname" maxlength="24" required class="mt-1 w-full rounded-xl border border-[#dce6dd] px-3 py-3" placeholder="Ej. Guitarrista23"/></label><button class="primary w-full justify-center" :disabled="busy">{{busy?'Ingresando…':'Entrar a la pizarra'}}</button></form>
+    <p v-if="error" class="mt-3 rounded-xl bg-[#fff1ed] p-3 text-sm text-[#9b4f3c]">{{error}}</p>
+  </section>
+</div>
+</template>
