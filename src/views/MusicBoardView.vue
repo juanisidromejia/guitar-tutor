@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Copy, Music2, Users, Trash2 } from 'lucide-vue-next'
-import { isSupabaseConfigured, requireSupabase } from '../services/supabase'
+import { isSupabaseConfigured, requireSupabase, getMusicBoardSupabase } from '../services/supabase'
 
 type Layer = { id: number; name: string; color: string }
 type Board = {
@@ -16,6 +16,7 @@ type BoardNote = {
 }
 const route=useRoute(),router=useRouter()
 const code=ref(String(route.params.code||'').trim().toUpperCase())
+const AUTHORIZED_TEACHER_EMAIL='juanisidromejia@gmail.com'
 const nickname=ref(''),title=ref('Pizarra musical')
 const staffType=ref<'treble'|'bass'|'grand'>('treble')
 const systemCount=ref(1),layerCount=ref(2),selectedLayer=ref(1)
@@ -28,6 +29,7 @@ const staffTotal=computed(()=>board.value?.staff_type==='grand'?2:1)
 const svgHeight=computed(()=>staffTotal.value===2?290:150)
 const layerOptions=computed(()=>board.value?.layers??[])
 let channel:any=null
+let activeDb:any=null
 const staffIndexes=computed(()=>Array.from({length:staffTotal.value},(_,i)=>i))
 const layerColor=(id:number)=>board.value?.layers.find(x=>x.id===id)?.color??'#2878c8'
 const staffLabel=(i:number)=>board.value?.staff_type==='grand'?(i===0?'Clave de sol':'Clave de fa'):board.value?.staff_type==='bass'?'Clave de fa':'Clave de sol'
@@ -57,7 +59,11 @@ async function createBoard(){
 async function joinBoard(){
   busy.value=true;error.value=''
   try{
-    const db=requireSupabase()
+    const teacherDb=requireSupabase()
+    const {data:teacherAuth}=await teacherDb.auth.getSession()
+    const isTeacherAccount=teacherAuth.session?.user.email?.toLowerCase()===AUTHORIZED_TEACHER_EMAIL
+    const db=isTeacherAccount?teacherDb:getMusicBoardSupabase()
+    activeDb=db
     let {data:auth}=await db.auth.getSession()
     if(!auth.session){
       const {error:e}=await db.auth.signInAnonymously()
@@ -79,7 +85,7 @@ async function joinBoard(){
 }
 function subscribe(){
   if(!board.value)return
-  const db=requireSupabase()
+  const db=activeDb??requireSupabase()
   channel=db.channel('music-board:'+board.value.id)
     .on('postgres_changes',{event:'*',schema:'public',table:'music_board_notes',filter:'board_id=eq.'+board.value.id},payload=>{
       if(payload.eventType==='INSERT'){
@@ -112,7 +118,7 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
   const step=Math.max(-4,Math.min(16,Math.round((bottom-y)/5)))
   busy.value=true;error.value=''
   try{
-    const {error:e}=await requireSupabase().from('music_board_notes').insert({
+    const {error:e}=await (activeDb??requireSupabase()).from('music_board_notes').insert({
       board_id:board.value.id,system_index:system,staff_index:activeStaff,layer_id:selectedLayer.value,
       slot,step,duration:duration.value,author_id:userId.value,author_nickname:nickname.value.trim()||'Docente'
     })
@@ -122,7 +128,7 @@ async function placeNote(event:MouseEvent,system:number,staff:number){
 }
 async function deleteNote(note:BoardNote){
   if(!canDelete(note))return
-  const {error:e}=await requireSupabase().from('music_board_notes').delete().eq('id',note.id)
+  const {error:e}=await (activeDb??requireSupabase()).from('music_board_notes').delete().eq('id',note.id)
   if(e)error.value=e.message
 }
 async function copyCode(){
@@ -134,7 +140,7 @@ onMounted(async()=>{
   const {data}=await requireSupabase().auth.getSession()
   userId.value=data.session?.user.id??''
 })
-onUnmounted(()=>{if(channel&&isSupabaseConfigured)requireSupabase().removeChannel(channel)})
+onUnmounted(()=>{if(channel&&activeDb)activeDb.removeChannel(channel)})
 </script>
 
 <template>
