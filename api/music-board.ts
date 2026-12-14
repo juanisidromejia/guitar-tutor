@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: any; query?: Record<string,string|string[]|undefined> }
 type Res = { status: (code:number)=>Res; json: (value:unknown)=>void; setHeader:(name:string,value:string)=>void; end:()=>void }
@@ -60,13 +60,12 @@ export default async function handler(req:Req,res:Res){
       const code=randomBytes(5).toString('hex').slice(0,6).toUpperCase()
       const {data:board,error}=await client.from('collab_music_boards').insert({code,owner_id:user.id,title,staff_type:staffType,system_count:systemCount,layers}).select('*').single()
       if(error)throw error
-      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname:'Docente',role:'teacher',token_hash:'pending'}).select('id').single()
-      if(personError)throw personError
-      const credential=sign({boardId:board.id,participantId:person.id,role:'teacher',exp:Date.now()+8*60*60*1000})
+      const participantId=randomUUID()
+      const credential=sign({boardId:board.id,participantId,role:'teacher',exp:Date.now()+8*60*60*1000})
       const storedHash=createHmac('sha256',TOKEN_SECRET).update(credential).digest('hex')
-      const {error:updateError}=await client.from('collab_music_board_participants').update({token_hash:storedHash}).eq('id',person.id)
-      if(updateError)throw updateError
-      res.status(200).json({board,token:credential,participantId:person.id,role:'teacher'});return
+      const {error:personError}=await client.from('collab_music_board_participants').insert({id:participantId,board_id:board.id,nickname:'Docente',role:'teacher',token_hash:storedHash})
+      if(personError)throw personError
+      res.status(200).json({board,token:credential,participantId,role:'teacher'});return
     }
     if(action==='join'){
       const code=typeof req.body.code==='string'?req.body.code.trim().toUpperCase():'',nickname=cleanNickname(req.body.nickname)
@@ -76,14 +75,13 @@ export default async function handler(req:Req,res:Res){
       const {count:guestCount,error:countError}=await client.from('collab_music_board_participants').select('id',{count:'exact',head:true}).eq('board_id',board.id).eq('role','student')
       if(countError)throw countError
       if((guestCount??0)>=40){fail(res,409,'La pizarra alcanzó el límite de 40 estudiantes.');return}
-      const {data:person,error:personError}=await client.from('collab_music_board_participants').insert({board_id:board.id,nickname,role:'student',token_hash:'pending'}).select('id').single()
-      if(personError)throw personError
-      const studentCredential=sign({boardId:board.id,participantId:person.id,role:'student',exp:Date.now()+8*60*60*1000})
+      const participantId=randomUUID()
+      const studentCredential=sign({boardId:board.id,participantId,role:'student',exp:Date.now()+8*60*60*1000})
       const studentHash=createHmac('sha256',TOKEN_SECRET).update(studentCredential).digest('hex')
-      const {error:updateError}=await client.from('collab_music_board_participants').update({token_hash:studentHash}).eq('id',person.id)
-      if(updateError)throw updateError
+      const {error:personError}=await client.from('collab_music_board_participants').insert({id:participantId,board_id:board.id,nickname,role:'student',token_hash:studentHash})
+      if(personError)throw personError
       await client.from('collab_music_boards').update({last_activity_at:new Date().toISOString()}).eq('id',board.id)
-      res.status(200).json({board,token:studentCredential,participantId:person.id,role:'student'});return
+      res.status(200).json({board,token:studentCredential,participantId,role:'student'});return
     }
     const {claims,board,person}=await participant(req)
     if(action==='snapshot'){
