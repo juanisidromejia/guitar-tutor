@@ -57,6 +57,8 @@ export default async function handler(req:Req,res:Res){
       const title=typeof body.title==='string'?body.title.trim().slice(0,80):''
       const staffType=body.staffType,systemCount=Number(body.systemCount),layers=body.layers
       if(!title||!['treble','bass','grand'].includes(staffType)||!Number.isInteger(systemCount)||systemCount<1||systemCount>4||!Array.isArray(layers)||layers.length<1||layers.length>2||layers.some((layer:any,index:number)=>layer?.id!==index+1||typeof layer.name!=='string'||typeof layer.color!=='string')){fail(res,400,'La configuración de la pizarra no es válida.');return}
+      const staleBefore=new Date(Date.now()-2*60*60*1000).toISOString()
+      await client.from('collab_music_boards').delete().or('expires_at.lt.'+new Date().toISOString()+',last_activity_at.lt.'+staleBefore)
       const code=randomBytes(5).toString('hex').slice(0,6).toUpperCase()
       const {data:board,error}=await client.from('collab_music_boards').insert({code,owner_id:user.id,title,staff_type:staffType,system_count:systemCount,layers}).select('*').single()
       if(error)throw error
@@ -72,7 +74,7 @@ export default async function handler(req:Req,res:Res){
       if(!/^[A-Z0-9]{6}$/.test(code)||nickname.length<1){fail(res,400,'Comprueba el código y escribe un nickname de 1 a 24 caracteres.');return}
       const {data:board,error}=await client.from('collab_music_boards').select('*').eq('code',code).eq('status','active').gt('expires_at',new Date().toISOString()).maybeSingle()
       if(error)throw error;if(!board){fail(res,404,'No existe una pizarra activa con ese código.');return}
-      const {count:guestCount,error:countError}=await client.from('collab_music_board_participants').select('id',{count:'exact',head:true}).eq('board_id',board.id).eq('role','student')
+      const {count:guestCount,error:countError}=await client.from('collab_music_board_participants').select('id',{count:'exact',head:true}).eq('board_id',board.id).eq('role','student').gte('last_seen_at',new Date(Date.now()-45000).toISOString())
       if(countError)throw countError
       if((guestCount??0)>=40){fail(res,409,'La pizarra alcanzó el límite de 40 estudiantes.');return}
       const participantId=randomUUID()
@@ -93,6 +95,9 @@ export default async function handler(req:Req,res:Res){
     const {claims,board,person}=await participant(req)
     if(action==='addNote'){
       const b=req.body,n=b.note||{},layers=board.layers as Array<{id:number}>
+      const {count:noteCount,error:countError}=await client.from('collab_music_board_notes').select('id',{count:'exact',head:true}).eq('board_id',board.id)
+      if(countError)throw countError
+      if((noteCount??0)>=500){fail(res,409,'La pizarra alcanzó el límite de 500 notas.');return}
       const valid=Number.isInteger(n.system_index)&&n.system_index>=0&&n.system_index<board.system_count&&Number.isInteger(n.staff_index)&&n.staff_index>=0&&n.staff_index<(board.staff_type==='grand'?2:1)&&Number.isInteger(n.layer_id)&&layers.some(l=>l.id===n.layer_id)&&Number.isInteger(n.slot)&&n.slot>=0&&n.slot<=16&&Number.isInteger(n.step)&&n.step>=-4&&n.step<=16&&['whole','half','quarter'].includes(n.duration)
       if(!valid){fail(res,400,'La posición o figura musical no es válida.');return}
       const {data,error}=await client.from('collab_music_board_notes').insert({board_id:board.id,system_index:n.system_index,staff_index:n.staff_index,layer_id:n.layer_id,slot:n.slot,step:n.step,duration:n.duration,author_id:claims.participantId,author_nickname:person.nickname}).select('*').single()
@@ -117,7 +122,7 @@ export default async function handler(req:Req,res:Res){
     fail(res,400,'Acción no reconocida.')
   }catch(error){
     const message=error instanceof Error?error.message:'No se pudo completar la operación.'
-    const status=/sesión|credencial|autorizada|inicia sesión|participación/i.test(message)?401:500
+    const status=/sesión|credencial|autorizada|inicia sesión|participación|pizarra|caduc/i.test(message)?401:500
     fail(res,status,message)
   }
 }
