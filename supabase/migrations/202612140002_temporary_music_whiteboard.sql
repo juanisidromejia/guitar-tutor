@@ -54,5 +54,52 @@ grant all on public.collab_music_boards to service_role;
 grant all on public.collab_music_board_participants to service_role;
 grant all on public.collab_music_board_notes to service_role;
 
+
+-- One database round-trip per polling heartbeat: validate the guest token hash,
+-- refresh presence, and return the board snapshot in a single transaction.
+create or replace function public.collab_music_board_snapshot(
+  p_board_id uuid,
+  p_participant_id uuid,
+  p_role text,
+  p_token_hash text
+) returns jsonb
+language plpgsql
+security definer
+set search_path=public
+as $
+declare
+  v_board public.collab_music_boards;
+  v_notes jsonb;
+  v_people jsonb;
+begin
+  if not exists (
+    select 1 from public.collab_music_board_participants p
+    where p.id=p_participant_id and p.board_id=p_board_id
+      and p.role=p_role and p.token_hash=p_token_hash
+  ) then
+    raise exception 'La participación ya no está activa.';
+  end if;
+
+  select * into v_board from public.collab_music_boards
+  where id=p_board_id and status='active' and expires_at>now();
+  if not found then raise exception 'La pizarra ha finalizado o caducado.'; end if;
+
+  update public.collab_music_board_participants set last_seen_at=now()
+    where id=p_participant_id;
+  update public.collab_music_boards set last_activity_at=now()
+    where id=p_board_id;
+
+  select coalesce(jsonb_agg(to_jsonb(n) order by n.created_at),'[]'::jsonb)
+    into v_notes from public.collab_music_board_notes n where n.board_id=p_board_id;
+  select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'nickname',p.nickname,'role',p.role)),'[]'::jsonb)
+    into v_people from public.collab_music_board_participants p
+    where p.board_id=p_board_id and p.last_seen_at>=now()-interval '45 seconds';
+
+  return jsonb_build_object('board',to_jsonb(v_board),'notes',v_notes,'participants',v_people);
+end;
+$;
+revoke all on function public.collab_music_board_snapshot(uuid,uuid,text,text) from public, anon, authenticated;
+grant execute on function public.collab_music_board_snapshot(uuid,uuid,text,text) to service_role;
+
 -- No student rows survive a class. Inactive/expired boards are removed by the
 -- scheduled cleanup endpoint; cascading foreign keys remove their notes/guests.
