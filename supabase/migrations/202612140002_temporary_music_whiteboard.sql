@@ -9,6 +9,7 @@ create table if not exists public.collab_music_boards (
   title text not null check (char_length(title) between 1 and 80),
   staff_type text not null check (staff_type in ('treble','bass','grand')),
   system_count smallint not null check (system_count between 1 and 4),
+  status text not null default 'active' check (status='active'),
   layers jsonb not null check (jsonb_typeof(layers)='array' and jsonb_array_length(layers) between 1 and 2),
   created_at timestamptz not null default now(),
   last_activity_at timestamptz not null default now(),
