@@ -14,6 +14,7 @@ type BoardNote = {
   layer_id: number; slot: number; step: number; duration: 'whole'|'half'|'quarter'
   author_id: string; author_nickname: string
 }
+type MusicBoardChangePayload = { eventType: string; new: unknown; old: unknown }
 const route=useRoute(),router=useRouter()
 const code=ref(String(route.params.code||'').trim().toUpperCase())
 const AUTHORIZED_TEACHER_EMAIL='juanisidromejia@gmail.com'
@@ -21,6 +22,11 @@ const nickname=ref(''),title=ref('Pizarra musical')
 const staffType=ref<'treble'|'bass'|'grand'>('treble')
 const systemCount=ref(1),layerCount=ref(2),selectedLayer=ref(1)
 const duration=ref<'whole'|'half'|'quarter'>('quarter')
+const durationOptions: {id: BoardNote['duration']; label: string; glyph: string}[] = [
+  {id:'whole',label:'Redonda',glyph:'𝅝'},
+  {id:'half',label:'Blanca',glyph:'𝅗𝅥'},
+  {id:'quarter',label:'Negra',glyph:'♩'}
+]
 const board=ref<Board|null>(null),notes=ref<BoardNote[]>([])
 const participantId=ref(''),userId=ref(''),role=ref<'teacher'|'student'|''>('')
 const participants=ref<string[]>([]),busy=ref(false),error=ref(''),message=ref('')
@@ -87,7 +93,7 @@ function subscribe(){
   if(!board.value)return
   const db=activeDb??requireSupabase()
   channel=db.channel('music-board:'+board.value.id)
-    .on('postgres_changes',{event:'*',schema:'public',table:'music_board_notes',filter:'board_id=eq.'+board.value.id},payload=>{
+    .on('postgres_changes',{event:'*',schema:'public',table:'music_board_notes',filter:'board_id=eq.'+board.value.id},(payload: MusicBoardChangePayload)=>{
       if(payload.eventType==='INSERT'){
         const item=payload.new as BoardNote
         if(!notes.value.some(n=>n.id===item.id))notes.value=[...notes.value,item]
@@ -237,7 +243,7 @@ onUnmounted(()=>{if(channel&&activeDb)activeDb.removeChannel(channel)})
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div><p class="text-sm font-black">Herramientas musicales</p><p class="text-xs text-[#718078]">Selecciona una figura y toca una posición del pentagrama.</p></div>
         <div class="flex flex-wrap gap-2">
-          <button v-for="item in [{id:'whole',label:'Redonda',glyph:'𝅝'},{id:'half',label:'Blanca',glyph:'𝅗𝅥'},{id:'quarter',label:'Negra',glyph:'♩'}]" :key="item.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="duration===item.id?'border-[#398568] bg-[#edf5ee] text-[#28684f]':'border-[#e2e9e3]'" @click="duration=item.id"><span class="mr-1 text-xl">{{item.glyph}}</span>{{item.label}}</button>
+          <button v-for="item in durationOptions" :key="item.id" class="rounded-xl border px-3 py-2 text-sm font-bold" :class="duration===item.id?'border-[#398568] bg-[#edf5ee] text-[#28684f]':'border-[#e2e9e3]'" @click="duration=item.id"><span class="mr-1 text-xl">{{item.glyph}}</span>{{item.label}}</button>
         </div>
       </div>
       <div class="mt-4 flex flex-wrap gap-2">
