@@ -83,20 +83,14 @@ export default async function handler(req:Req,res:Res){
       await client.from('collab_music_boards').update({last_activity_at:new Date().toISOString()}).eq('id',board.id)
       res.status(200).json({board,token:studentCredential,participantId,role:'student'});return
     }
-    const {claims,board,person}=await participant(req)
     if(action==='snapshot'){
-      const now=new Date().toISOString()
-      const [{data:notes,error:notesError},{data:people,error:peopleError}]=await Promise.all([
-        client.from('collab_music_board_notes').select('*').eq('board_id',board.id).order('created_at'),
-        client.from('collab_music_board_participants').select('id,nickname,role,last_seen_at').eq('board_id',board.id).gte('last_seen_at',new Date(Date.now()-45000).toISOString())
-      ])
-      if(notesError)throw notesError;if(peopleError)throw peopleError
-      await Promise.all([
-        client.from('collab_music_board_participants').update({last_seen_at:now}).eq('id',claims.participantId),
-        client.from('collab_music_boards').update({last_activity_at:now}).eq('id',board.id)
-      ])
-      res.status(200).json({board,notes:notes??[],participants:(people??[]).map(p=>({id:p.id,nickname:p.nickname,role:p.role}))});return
+      const claims=verify(bearer(req));if(!claims){fail(res,401,'La sesión de pizarra caducó. Vuelve a entrar con el código.');return}
+      const tokenHash=createHmac('sha256',TOKEN_SECRET).update(bearer(req)).digest('hex')
+      const {data,error}=await client.rpc('collab_music_board_snapshot',{p_board_id:claims.boardId,p_participant_id:claims.participantId,p_role:claims.role,p_token_hash:tokenHash})
+      if(error||!data){fail(res,401,error?.message||'La participación ya no está activa.');return}
+      res.status(200).json(data);return
     }
+    const {claims,board,person}=await participant(req)
     if(action==='addNote'){
       const b=req.body,n=b.note||{},layers=board.layers as Array<{id:number}>
       const valid=Number.isInteger(n.system_index)&&n.system_index>=0&&n.system_index<board.system_count&&Number.isInteger(n.staff_index)&&n.staff_index>=0&&n.staff_index<(board.staff_type==='grand'?2:1)&&Number.isInteger(n.layer_id)&&layers.some(l=>l.id===n.layer_id)&&Number.isInteger(n.slot)&&n.slot>=0&&n.slot<=16&&Number.isInteger(n.step)&&n.step>=-4&&n.step<=16&&['whole','half','quarter'].includes(n.duration)
