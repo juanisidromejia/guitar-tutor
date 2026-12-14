@@ -218,9 +218,11 @@ onMounted(async()=>{
       board.value=snapshot.board as Board
       notes.value=(snapshot.notes??[]) as BoardNote[]
       participants.value=(snapshot.participants??[]).map((p:{nickname:string})=>p.nickname)
-      participantId.value=JSON.parse(atob(saved.split('.')[0])).participantId
+      const encoded=saved.split('.')[0].replace(/-/g,'+').replace(/_/g,'/')
+      const claims=JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'='))) as {participantId:string;role:'teacher'|'student'}
+      participantId.value=claims.participantId
       userId.value=participantId.value
-      role.value=JSON.parse(atob(saved.split('.')[0])).role
+      role.value=claims.role
       startPolling()
     }catch(e){sessionStorage.removeItem(BOARD_TOKEN_KEY);credential.value='';error.value=e instanceof Error?e.message:'La sesión de pizarra ya no está disponible.'}
   }
