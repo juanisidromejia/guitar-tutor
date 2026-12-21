@@ -119,3 +119,49 @@ La primera lección conserva la exploración auditiva de las seis cuerdas al air
 - La lección se marca completada después de explorar las seis cuerdas y las cuatro posiciones de la primera cuerda.
 
 La siguiente ampliación pedagógica será una secuencia guiada de notas naturales en primera posición, antes de introducir sostenidos, bemoles y enarmonía. El módulo de identificación de notas en el diapasón permanece separado como práctica configurable por nivel y región.
+
+
+## Revisión pedagógica de contenidos — diciembre de 2026
+
+### Inventario verificado en la rama de contenidos
+
+El banco protegido `public.class_question_bank` contiene 60 preguntas distribuidas en 20 por nivel (principiante, intermedio y avanzado). Las preguntas cubren Pentagrama, Diapasón, Ritmo y Armonía. El diagnóstico independiente y las sesiones docentes ya filtran el banco por nivel; las claves de respuesta permanecen en Supabase.
+
+El módulo `RhythmReadingView.vue` ya enseña pulso, figuras, silencios, corcheas, blancas y lectura combinada mediante reproducción y resaltado. No existe todavía una unidad de rasgueo de guitarra.
+
+El banco actual es principalmente de opción múltiple. Tiene preguntas puntuales sobre semitonos, intervalos, escalas y tríadas, pero no una secuencia de lecciones que explique los conceptos antes de evaluarlos. Tampoco incluye preguntas sobre las progresiones Axis o Sensitive Female.
+
+### Secuencia pedagógica acordada
+
+**Principiante — lenguaje musical**
+1. Qué es el sonido y qué estudia la teoría musical.
+2. Pentagrama, líneas, espacios, clave de sol y nombres de notas.
+3. Pulso, compás, figuras y silencios.
+4. Tono y semitono, primero en la guitarra y después en la escritura.
+5. Alteraciones básicas y lectura de melodías sencillas.
+
+**Intermedio — relaciones entre notas y acordes**
+1. Intervalo como distancia entre dos notas: número y cualidad.
+2. Segundas, terceras, cuartas, quintas y octavas; reconocimiento auditivo y visual.
+3. Escalas mayores y menores, grados y armaduras.
+4. Construcción de tríadas mayores, menores y disminuidas.
+5. Funciones tonales iniciales: tónica, predominante y dominante.
+
+**Avanzado inicial — armonía funcional y acompañamiento**
+1. Acordes diatónicos y cifrado con números romanos.
+2. Progresiones I–V–vi–IV (Axis) y vi–IV–I–V (conocida popularmente como Sensitive Female).
+3. Comparar ambas progresiones en la misma tonalidad y escuchar cómo cambia el punto de partida.
+4. Cadencias y resolución de la sensible hacia la tónica, distinguiendo este concepto de la progresión Sensitive Female.
+5. Aplicar progresiones a acompañamientos de guitarra y patrones de rasgueo.
+
+### Unidad práctica de rasgueo
+
+El módulo de ritmo se ampliará con una unidad específica de mano derecha. La secuencia será: pulso con rasgueos hacia abajo; alternancia abajo/arriba en corcheas; patrones de cuatro tiempos con silencios y acentos; y aplicación sobre cambios de acordes. Cada patrón debe tener conteo, dirección de movimiento, reproducción lenta/normal y práctica con acordes. Los patrones se validarán contra la duración exacta del compás antes de publicarse.
+
+### Criterios de evaluación
+
+- No presentar un término sin una explicación breve y un ejemplo concreto.
+- Alternar lectura, escucha, construcción y ejecución instrumental.
+- Separar el concepto de sensible (séptimo grado que tiende a resolver en la tónica) del nombre popular Sensitive Female para la progresión vi–IV–I–V.
+- Mantener las respuestas correctas de pruebas supervisadas exclusivamente en Supabase.
+- Ampliar el banco de preguntas sin borrar ni renumerar las 60 preguntas existentes.
