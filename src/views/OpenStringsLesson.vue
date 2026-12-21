@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CheckCircle2 } from 'lucide-vue-next'
+import { CheckCircle2, ArrowRight } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
 import StaffNote from '../components/StaffNote.vue'
 import GuitarFretboard from '../components/GuitarFretboard.vue'
 import { midiHz, midiName } from '../engines/music/pitch'
@@ -395,5 +396,15 @@ function playAlteredNote(key: string, spelling: string, midi: number, stringNumb
       <CheckCircle2 :size="19" />
       ¡Has explorado las seis cuerdas y las primeras posiciones! Ya conoces las cuerdas al aire y cómo suben las notas.
     </div>
+    <section class="panel mt-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div>
+        <p class="text-xs font-extrabold uppercase tracking-wide text-[#5b8b73]">Siguiente módulo · 02</p>
+        <p class="mt-1 text-sm font-extrabold text-[#244d3e]">¡Buen trabajo! Ya conoces las seis cuerdas.</p>
+        <p class="mt-1 text-xs leading-5 text-[#788780]">Continúa con las notas en distintas posiciones del diapasón.</p>
+      </div>
+      <RouterLink to="/practicar" class="primary inline-flex shrink-0 items-center justify-center gap-2">
+        Continuar aprendiendo <ArrowRight :size="17"/>
+      </RouterLink>
+    </section>
   </div>
 </template>
