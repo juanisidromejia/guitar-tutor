@@ -13,6 +13,7 @@ import Assessment from './views/AssessmentView.vue'
 import Sessions from './views/SessionsView.vue'
 import JoinSession from './views/JoinSessionView.vue'
 import PasswordRecovery from './views/PasswordRecoveryView.vue'
+import TheoryBasics from './views/TheoryBasicsView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,6 +24,7 @@ const router = createRouter({
     { path: '/partitura', component: Scores },
     { path: '/notas-pentagrama', component: StaffPractice },
     { path: '/lectura-ritmica', component: RhythmReading },
+    { path: '/teoria-musical', component: TheoryBasics },
     { path: '/evaluacion', component: Assessment },
     { path: '/del-papel-a-la-guitarra', component: PhrasePractice },
     { path: '/panel-docente', component: Sessions },
