@@ -62,7 +62,7 @@ function play(position: { midi: number; string: number }) {
   void playGuitarNote(position.midi, position.string)
 }
 function degree(tone: Tone) { return tone === 'Fundamental' ? '1' : tone === 'Tercera' ? '3' : '5' }
-function noteX(fret: number) { return fret === 0 ? 58 : 77 + (fret - 1) * 90 }
+function noteX(fret: number) { return fret === 0 ? 27 : 77 + (fret - 1) * 90 }
 </script>
 
 <template>
@@ -94,7 +94,7 @@ function noteX(fret: number) { return fret === 0 ? 58 : 77 + (fret - 1) * 90 }
             <g stroke="#b99b76" stroke-width="2"><path d="M 112 24 V 198 M 202 24 V 198 M 292 24 V 198 M 378 24 V 198" /></g>
             <g stroke="#a6a69c"><path v-for="string in 6" :key="string" :d="'M 42 ' + (34 + (string - 1) * 31) + ' H 378'" :stroke-width="string === 1 || string === 6 ? 2.5 : 1.5" /></g>
             <g fill="#68766e" font-size="10" text-anchor="end"><text v-for="string in 6" :key="string" x="34" :y="38 + (string - 1) * 31">{{ string }}</text></g>
-            <text v-if="active.id === 'root'" x="58" y="193" fill="#9b5540" font-size="17" font-weight="bold" text-anchor="middle">×</text>
+            <text v-if="active.id === 'root'" x="27" y="193" fill="#9b5540" font-size="17" font-weight="bold" text-anchor="middle">×</text>
             <g v-for="position in active.positions" :key="position.string + '-' + position.fret">
               <circle :cx="noteX(position.fret)" :cy="34 + (position.string - 1) * 31" r="12" fill="#176b5b" stroke="white" stroke-width="2" />
               <text :x="noteX(position.fret)" :y="38 + (position.string - 1) * 31" fill="white" font-size="10" font-weight="bold" text-anchor="middle">{{ degree(position.tone) }}</text>
