@@ -10,13 +10,19 @@ type Chord = {
 }
 const chords: Chord[] = [
   { id:'C', name:'Do mayor', quality:'Mayor', fingers:[-1,3,2,0,1,0], frets:[0,3,2,0,1,0], notes:['Do','Mi','Sol'], tip:'Mantén los dedos curvados y evita tocar la sexta cuerda. La primera y la tercera quedan al aire.', shape:'x 3 2 0 1 0', difficulty:'Inicial' },
-  { id:'G', name:'Sol mayor', quality:'Mayor', fingers:[2,1,0,0,3,4], frets:[3,2,0,0,3,3], notes:['Sol','Si','Re'], tip:'Deja sonar las seis cuerdas. Comprueba que los dedos no apaguen las cuerdas vecinas.', shape:'3 2 0 0 0 3', difficulty:'Inicial' },
-  { id:'D', name:'Re mayor', quality:'Mayor', fingers:[-1,-1,0,2,3,2], frets:[0,0,0,2,3,2], notes:['Re','Fa♯','La'], tip:'Forma un pequeño triángulo con los tres dedos. Rasguea desde la cuarta cuerda.', shape:'x x 0 2 3 2', difficulty:'Inicial' },
+  { id:'G', name:'Sol mayor', quality:'Mayor', fingers:[2,0,0,0,3,4], frets:[3,0,0,0,3,3], notes:['Sol','Si','Re'], tip:'Usa tres dedos: 2 en la sexta cuerda, 3 en la segunda y 4 en la primera, todos en el tercer traste. Las cuerdas quinta, cuarta y tercera quedan al aire.', shape:'3 0 0 0 3 3', difficulty:'Inicial' },
+  { id:'D', name:'Re mayor', quality:'Mayor', fingers:[-1,-1,0,1,2,3], frets:[0,0,0,2,3,2], notes:['Re','Fa♯','La'], tip:'Usa el índice en la tercera cuerda, el medio en la primera y el anular en la segunda. Rasguea desde la cuarta cuerda.', shape:'x x 0 2 3 2', difficulty:'Inicial' },
   { id:'A', name:'La mayor', quality:'Mayor', fingers:[-1,0,1,2,3,0], frets:[0,0,2,2,2,0], notes:['La','Do♯','Mi'], tip:'Agrupa los tres dedos en el segundo traste. Rasguea desde la quinta cuerda.', shape:'x 0 2 2 2 0', difficulty:'Inicial' },
   { id:'E', name:'Mi mayor', quality:'Mayor', fingers:[0,2,3,1,0,0], frets:[0,2,2,1,0,0], notes:['Mi','Sol♯','Si'], tip:'Puedes rasguear las seis cuerdas. Es una buena forma para practicar el cambio hacia La menor.', shape:'0 2 2 1 0 0', difficulty:'Inicial' },
   { id:'Am', name:'La menor', quality:'Menor', fingers:[-1,0,2,3,1,0], frets:[0,0,2,2,1,0], notes:['La','Do','Mi'], tip:'La forma se parece a Mi mayor desplazada una cuerda hacia las agudas. Evita la sexta cuerda.', shape:'x 0 2 2 1 0', difficulty:'Inicial' },
   { id:'Em', name:'Mi menor', quality:'Menor', fingers:[0,2,3,0,0,0], frets:[0,2,2,0,0,0], notes:['Mi','Sol','Si'], tip:'Solo necesitas dos dedos. Puedes rasguear las seis cuerdas.', shape:'0 2 2 0 0 0', difficulty:'Inicial' },
   { id:'Dm', name:'Re menor', quality:'Menor', fingers:[-1,-1,0,2,3,1], frets:[0,0,0,2,3,1], notes:['Re','Fa','La'], tip:'Rasguea desde la cuarta cuerda. Cuida que el primer dedo no apague la primera cuerda.', shape:'x x 0 2 3 1', difficulty:'Inicial' },
+  { id:'A7', name:'La séptima', quality:'Séptima dominante', fingers:[-1,0,2,0,3,0], frets:[0,0,2,0,2,0], notes:['La','Do♯','Mi','Sol'], tip:'Rasguea desde la quinta cuerda. Deja sonar las cuerdas abiertas y evita la sexta.', shape:'x 0 2 0 2 0', difficulty:'Inicial' },
+  { id:'B7', name:'Si séptima', quality:'Séptima dominante', fingers:[-1,2,1,3,0,4], frets:[0,2,1,2,0,2], notes:['Si','Re♯','Fa♯','La'], tip:'Coloca los cuatro dedos con cuidado: quinta cuerda en el segundo traste, cuarta en el primero, tercera en el segundo y primera en el segundo. La segunda cuerda queda al aire.', shape:'x 2 1 2 0 2', difficulty:'Intermedio' },
+  { id:'C7', name:'Do séptima', quality:'Séptima dominante', fingers:[-1,3,2,4,1,0], frets:[0,3,2,3,1,0], notes:['Do','Mi','Sol','Si♭'], tip:'Rasguea desde la quinta cuerda. Mantén la primera cuerda al aire.', shape:'x 3 2 3 1 0', difficulty:'Intermedio' },
+  { id:'D7', name:'Re séptima', quality:'Séptima dominante', fingers:[-1,-1,0,2,1,3], frets:[0,0,0,2,1,2], notes:['Re','Fa♯','La','Do'], tip:'Rasguea desde la cuarta cuerda. Es una forma compacta de tres dedos.', shape:'x x 0 2 1 2', difficulty:'Inicial' },
+  { id:'E7', name:'Mi séptima', quality:'Séptima dominante', fingers:[0,2,3,1,4,0], frets:[0,2,2,1,3,0], notes:['Mi','Sol♯','Si','Re'], tip:'Parte de la posición de Mi mayor: conserva los tres dedos y añade el cuarto dedo en la segunda cuerda, tercer traste. Rasguea las seis cuerdas.', shape:'0 2 2 1 3 0', difficulty:'Inicial' },
+  { id:'G7', name:'Sol séptima', quality:'Séptima dominante', fingers:[3,2,0,0,0,1], frets:[3,2,0,0,0,1], notes:['Sol','Si','Re','Fa'], tip:'Rasguea las seis cuerdas. Observa cómo el Fa introduce tensión que suele resolver hacia Do.', shape:'3 2 0 0 0 1', difficulty:'Inicial' },
 ]
 const selectedId = ref('C')
 const selected = computed(() => chords.find(chord => chord.id === selectedId.value) ?? chords[0])
@@ -38,7 +44,7 @@ const fingerLegend = ['Índice','Medio','Anular','Meñique']
     <header class="mb-5">
       <p class="eyebrow">Módulo · Acompañamiento</p>
       <h1 class="mt-1 text-2xl font-black sm:text-3xl">Aprende tus primeros acordes</h1>
-      <p class="mt-2 max-w-2xl text-sm leading-6 text-[#788780]">Aprende a colocar los dedos, reconoce las cuerdas que debes tocar y escucha cómo suenan los acordes abiertos más utilizados en guitarra.</p>
+      <p class="mt-2 max-w-2xl text-sm leading-6 text-[#788780]">Aprende a colocar los dedos, reconoce las cuerdas que debes tocar y escucha acordes mayores, menores y de séptima dominante.</p>
     </header>
 
     <section class="panel p-4 sm:p-6">
@@ -53,8 +59,8 @@ const fingerLegend = ['Índice','Medio','Anular','Meñique']
 
     <section class="panel mt-4 p-4 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div><p class="eyebrow">Explora y escucha</p><h2 class="text-lg font-black">Ocho acordes abiertos esenciales</h2></div>
-        <span class="rounded-full bg-[#edf4ee] px-3 py-1 text-xs font-bold text-[#47735e]">4 mayores · 4 menores</span>
+        <div><p class="eyebrow">Explora y escucha</p><h2 class="text-lg font-black">Catorce acordes abiertos esenciales</h2></div>
+        <span class="rounded-full bg-[#edf4ee] px-3 py-1 text-xs font-bold text-[#47735e]">4 mayores · 4 menores · 6 séptimas</span>
       </div>
       <div class="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-8">
         <button v-for="chord in chords" :key="chord.id" class="rounded-xl border-2 px-2 py-3 text-center transition" :class="selectedId === chord.id ? 'border-[#4c9c7c] bg-[#edf4ee]' : 'border-[#e5ebe5] bg-white'" @click="selectedId = chord.id">
