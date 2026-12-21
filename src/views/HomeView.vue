@@ -13,8 +13,9 @@ const modules = [
   { id: '03', title: 'Notas en el pentagrama', description: 'Lee notas en clave de sol y localízalas en la guitarra.', tag: 'Lectura musical', to: '/notas-pentagrama', progressId: 3 },
   { id: '04', title: 'Lectura rítmica', description: 'Comprende el pulso, las figuras, los silencios y los primeros patrones rítmicos.', tag: 'Ritmo y lectura', to: '/lectura-ritmica' },
   { id: '05', title: 'Del papel a la guitarra', description: 'Lee pequeñas frases musicales y tócalas en el instrumento.', tag: 'Lectura e interpretación', to: '/del-papel-a-la-guitarra', progressId: 4 },
-  { id: '06', title: 'Aprende intervalos', description: 'Comprende tonos y semitonos, escúchalos y encuéntralos en el mástil.', tag: 'Aprendizaje musical · Principiante', to: '/aprendizaje/intervalos', progressId: 5 },
-  { id: '07', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
+  { id: '06', title: 'Aprende acordes', description: 'Forma, escucha y practica los ocho acordes abiertos básicos de guitarra.', tag: 'Acompañamiento · Principiante', to: '/aprendizaje/acordes' },
+  { id: '07', title: 'Aprende intervalos', description: 'Comprende tonos y semitonos, escúchalos y encuéntralos en el mástil.', tag: 'Aprendizaje musical · Principiante', to: '/aprendizaje/intervalos', progressId: 5 },
+  { id: '08', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
 ]
 </script>
 <template>
