@@ -10,7 +10,8 @@ const modules = [
   { id: '04', title: 'Lectura rítmica', description: 'Comprende el pulso, las figuras, los silencios y los primeros patrones rítmicos.', tag: 'Ritmo y lectura', to: '/lectura-ritmica' },
   { id: '05', title: 'Del papel a la guitarra', description: 'Lee pequeñas frases musicales y tócalas en el instrumento.', tag: 'Lectura e interpretación', to: '/del-papel-a-la-guitarra', progressId: 4 },
   { id: '06', title: 'Teoría musical', description: 'Aprende a escribir música, reconocer intervalos, tonos, semitonos y progresiones.', tag: 'Lenguaje y armonía', to: '/teoria-musical' },
-  { id: '07', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
+  { id: '07', title: 'Patrones de rasgueo', description: 'Practica movimientos hacia abajo y arriba, subdivisiones y acompañamientos básicos.', tag: 'Guitarra y ritmo', to: '/rasgueos' },
+  { id: '08', title: 'Pruebas y evaluaciones', description: 'Comprueba tus conocimientos de pentagrama, diapasón y ritmo.', tag: 'Evaluación', to: '/evaluacion' },
 ]
 </script>
 <template>
