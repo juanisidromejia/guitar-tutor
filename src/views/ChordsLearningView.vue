@@ -71,7 +71,7 @@ const fingerLegend = ['Índice','Medio','Anular','Meñique']
                 <text v-for="n in 4" :key="'fret'+n" x="18" :y="70+(n-1)*48" text-anchor="middle">{{n}}</text>
               </g>
               <rect x="34" y="38" width="225" height="7" rx="2" fill="#8a6748"/>
-              <g stroke="#b99b76" stroke-width="2"><path v-for="n in 6" :key="'f'+n" :d="'M '+(34+(n-1)*45)+' 45 V 238' "/><path v-for="n in 4" :key="'l'+n" :d="'M 34 '+(45+n*48)+' H 214'"/></g>
+              <g stroke="#b99b76" stroke-width="2"><path v-for="n in 6" :key="'f'+n" :d="'M '+(34+(n-1)*45)+' 45 V 238' "/><path v-for="n in 4" :key="'l'+n" :d="'M 34 '+(45+n*48)+' H 259'"/></g>
               <g v-for="(finger,index) in selected.fingers" :key="'dot'+index">
                 <circle v-if="finger > 0" :cx="34+index*45" :cy="45+(selected.frets[index]-0.5)*48" r="13" fill="#176b5b" stroke="white" stroke-width="2"/>
                 <text v-if="finger > 0" :x="34+index*45" :y="49+(selected.frets[index]-0.5)*48" fill="white" font-size="11" font-weight="bold" text-anchor="middle">{{finger}}</text>
