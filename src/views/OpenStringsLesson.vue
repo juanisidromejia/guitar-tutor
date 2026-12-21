@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CheckCircle2 } from 'lucide-vue-next'
+import { CheckCircle2, ArrowRight } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
 import StaffNote from '../components/StaffNote.vue'
 import GuitarFretboard from '../components/GuitarFretboard.vue'
 import { midiHz, midiName } from '../engines/music/pitch'
@@ -201,7 +202,17 @@ function playAlteredNote(key: string, spelling: string, midi: number, stringNumb
           <p class="mt-1 text-xs text-[#75827b]">Pulsa cada posición para escuchar cómo cambia la altura.</p>
         </div>
       </div>
-      <div class="mt-3 grid gap-2 sm:grid-cols-2">
+      <section class="panel mt-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div>
+        <p class="text-sm font-extrabold text-[#244d3e]">¡Buen trabajo! Ya conoces las seis cuerdas.</p>
+        <p class="mt-1 text-xs leading-5 text-[#788780]">Continúa con el siguiente paso: encuentra las notas en distintas posiciones del diapasón.</p>
+      </div>
+      <RouterLink to="/practicar" class="primary inline-flex shrink-0 items-center justify-center gap-2">
+        Continuar aprendiendo <ArrowRight :size="17"/>
+      </RouterLink>
+    </section>
+
+    <div class="mt-3 grid gap-2 sm:grid-cols-2">
         <div class="rounded-xl bg-[#edf4ee] p-3 text-xs leading-5 text-[#567267]">
           <b>Un traste = un semitono.</b>
           Cada vez que avanzas un traste, la nota sube un semitono. Mi–Fa es un semitono; Fa–Sol son dos.
